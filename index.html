@@ -245,10 +245,20 @@ async function boot() {
   $('run').addEventListener('click', start);
   try {
     const r = await fetch('/api/catalogue');
+    if (!r.ok) throw new Error('no api');
     const c = await r.json();
     $('catalogue').textContent = `${c.providers} providers · ${c.categories} categories · ${c.routes.managed + c.routes.public + c.routes.instant} routes callable (${c.routes.managed} credential-managed)`;
   } catch {
-    $('catalogue').textContent = 'catalogue unavailable';
+    // Static copy (GitHub Pages): no server behind the page, so point at the recorded runs.
+    $('catalogue').textContent = 'static copy · live runs need the server: node server.mjs';
+    $('run').disabled = true;
+    $('status').textContent = 'This page is the static copy. Run `node server.mjs` and open localhost:8000 to start a run here.';
+    const note = el('p', { class: 'hint' });
+    note.append(document.createTextNode('Two recorded runs, no server needed: '));
+    const a1 = el('a', { href: 'runs/weather-bengaluru.html', text: 'weather in Bengaluru + Wikipedia' });
+    const a2 = el('a', { href: 'runs/currency-euro.html', text: 'EUR to INR + Wikipedia' });
+    note.append(a1, document.createTextNode(' · '), a2);
+    $('status').after(note);
   }
 }
 
