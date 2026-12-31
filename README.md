@@ -54,8 +54,10 @@ Three things worth knowing, all found by using it:
 
 `runs/*.html` are self-contained pages: a real run saved as JSON and rendered with no server and no network. Open one in a browser to read a full trace.
 
-- `runs/weather-bengaluru.html` - a place lookup, a coordinate lookup, a weather forecast and a Wikipedia summary.
-- `runs/currency-euro.html` - a currency conversion and a Wikipedia summary.
+- [weather in Bengaluru + Wikipedia](https://mjanthony819.github.io/switchboard/runs/weather-bengaluru.html) - a place lookup, a coordinate lookup, a weather forecast and an encyclopedia summary.
+- [EUR to INR + Wikipedia](https://mjanthony819.github.io/switchboard/runs/currency-euro.html) - a currency conversion and an encyclopedia summary.
+
+The GitHub Pages copy at https://mjanthony819.github.io/switchboard/ is the static build: it cannot start a run, because the Produck API sends no CORS headers, so it points at the recorded runs instead. Live runs need the server below.
 
 ## Layout
 
