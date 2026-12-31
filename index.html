@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Switchboard - one goal in, the right services chained, every call shown</title>
+<style>
+:root {
+  --ink: #111111;
+  --ink-2: #555555;
+  --ink-3: #8A8A8A;
+  --rule: #E5E5E5;
+  --paper: #FFFFFF;
+  --good: #1F6B3A;
+  --bad: #8A2B2B;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: var(--paper); color: var(--ink); }
+body { font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-weight: 400; }
+.col { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+
+.head { border-bottom: 1px solid var(--rule); padding: 48px 0 24px; }
+h1 { font-size: 28px; font-weight: 600; margin: 0 0 12px; letter-spacing: -0.01em; }
+.lede { margin: 0 0 12px; color: var(--ink-2); max-width: 760px; }
+.meta { margin: 0; font: 13px/1.5 var(--mono); font-weight: 500; color: var(--ink-3); }
+
+main { padding: 0 0 24px; }
+.label { font-size: 13px; font-weight: 500; color: var(--ink-3); text-transform: none; margin: 0 0 8px; }
+section { padding: 24px 0; border-bottom: 1px solid var(--rule); }
+
+textarea { width: 100%; font: 15px/1.5 inherit; color: var(--ink); background: transparent; border: 0; border-bottom: 1px solid var(--rule); padding: 8px 0; resize: vertical; }
+textarea:focus { outline: none; border-bottom-color: var(--ink); }
+.row { display: flex; align-items: baseline; gap: 16px; margin: 16px 0 0; }
+button { font: 15px/1 inherit; font-weight: 500; cursor: pointer; border-radius: 0; }
+button.primary { background: var(--ink); color: #fff; border: 1px solid var(--ink); padding: 12px 24px; }
+button.primary:disabled { opacity: 0.4; cursor: default; }
+.hint { font-size: 13px; color: var(--ink-3); }
+.examples { display: flex; flex-direction: column; align-items: flex-start; margin: 24px 0 0; }
+.examples button { background: transparent; border: 0; border-bottom: 1px solid var(--rule); color: var(--ink-2); padding: 8px 0; font-weight: 400; text-align: left; font-size: 15px; }
+.examples button:hover { color: var(--ink); border-bottom-color: var(--ink); }
+
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: start; }
+@media (max-width: 860px) { .grid { grid-template-columns: 1fr; gap: 24px; } }
+
+ol { list-style: none; margin: 0; padding: 0; }
+li { padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 15px; color: var(--ink-2); }
+li .what { color: var(--ink); }
+li .why { display: block; font: 13px/1.5 var(--mono); color: var(--ink-3); overflow-wrap: anywhere; }
+li.bad .what { color: var(--bad); }
+li.good .what { color: var(--good); }
+li.stage { color: var(--ink-3); font: 13px/1.5 var(--mono); }
+
+.answer-text { font-size: 15px; line-height: 1.6; margin: 0 0 12px; min-height: 24px; overflow-wrap: anywhere; }
+.gate { font: 13px/1.5 var(--mono); color: var(--ink-3); margin: 0 0 24px; }
+.gate.bad { color: var(--bad); }
+.gate.good { color: var(--good); }
+.sources-label { margin-top: 8px; }
+table { width: 100%; border-collapse: collapse; font: 13px/1.5 var(--mono); }
+th, td { text-align: left; padding: 8px 8px 8px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { color: var(--ink-3); font-weight: 500; }
+td { color: var(--ink-2); word-break: break-word; }
+
+.foot { border-top: 1px solid var(--rule); padding: 24px 0 48px; }
+.foot p { margin: 0; font-size: 13px; color: var(--ink-3); max-width: 800px; }
+.goal-text { font-size: 18px; line-height: 1.5; margin: 0 0 8px; }
+
+</style>
+</head>
+<body>
+<header class="head">
+  <div class="col">
+    <h1>Switchboard</h1>
+    <p class="lede">State a goal in plain language. The agent picks services out of a 55-provider catalogue by what they can do, chains the ones it needs, and answers once - with every call, argument and result on the page.</p>
+    <p class="meta" id="catalogue">reading the catalogue...</p>
+  </div>
+</header>
+
+<main class="col">
+  <section class="ask">
+    <label for="goal" class="label">Your goal</label>
+    <textarea id="goal" rows="2" spellcheck="false">Who runs Infosys, what does the company do, and how is the stock trading today?</textarea>
+    <div class="row">
+      <button id="run" class="primary">Run</button>
+      <span class="hint" id="status"></span>
+    </div>
+    <div class="examples" id="examples"></div>
+  </section>
+
+  <section class="grid" id="output" hidden>
+    <div class="trace">
+      <div class="label">What it did</div>
+      <ol id="events"></ol>
+    </div>
+    <div class="answer">
+      <div class="label">Answer</div>
+      <p id="answer-text" class="answer-text"></p>
+      <div id="gate" class="gate"></div>
+      <div class="label sources-label">Sources</div>
+      <table id="sources"></table>
+    </div>
+  </section>
+</main>
+
+<footer class="col foot">
+  <p>Services come from the Produck API router. Nothing here hardcodes a provider: the agent asks the catalogue what can satisfy each part of the goal, chooses from what comes back, and falls through to the next candidate when one fails or returns nothing. A hop that fails is shown as failed, never smoothed over.</p>
+</footer>
+
+<script type="module">
+// The page: start a run, follow its events, render the trace and the answer.
+const $ = id => document.getElementById(id);
+
+const EXAMPLES = [
+  'Who runs Infosys, what does the company do, and how is the stock trading today?',
+  'Find recent academic papers on protein folding and tell me what the newest ones claim.',
+  'Which open-source packages depend on lodash, and are there known vulnerabilities in the newest release?',
+  'What is the legal entity behind Siemens in Germany, and what is its registration status?',
+];
+
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') n.className = v;
+    else if (k === 'text') n.textContent = v;
+    else n.setAttribute(k, v);
+  }
+  for (const k of kids) if (k != null) n.append(k);
+  return n;
+}
+
+function addEvent(kind, what, why, cls = '') {
+  const li = el('li', { class: cls });
+  li.append(el('span', { class: 'what', text: what }));
+  if (why) li.append(el('span', { class: 'why', text: why }));
+  $('events').append(li);
+  li.scrollIntoView({ block: 'nearest' });
+}
+
+function handle(ev) {
+  switch (ev.type) {
+    case 'stage':
+      addEvent('stage', ev.message, null, 'stage');
+      break;
+    case 'plan':
+      addEvent('plan', `Plan: ${ev.plan.capabilities.length} capability need(s)`, ev.plan.capabilities.map(c => c.need).join('  |  '));
+      break;
+    case 'providers':
+      addEvent('providers', `${ev.count} provider(s) can do that (${ev.ms}ms)`, ev.top.map(p => p.id).join(', '));
+      break;
+    case 'provider-choice':
+      addEvent('choice', `chose ${ev.provider}`, ev.reason);
+      break;
+    case 'routes':
+      addEvent('routes', `${ev.count} route(s) inside ${ev.provider} (${ev.ms}ms)`, null);
+      break;
+    case 'route-choice':
+      addEvent('route', `calling ${ev.route}`, `${JSON.stringify(ev.query)} - ${ev.reason}`);
+      break;
+    case 'hop': {
+      const h = ev.hop;
+      const line = h.ok
+        ? `${h.route_id} returned ${h.preview?.dataLength ?? h.preview?.length ?? 'data'} in ${h.ms}ms`
+        : `${h.route_id} failed: ${h.error}`;
+      addEvent('hop', line, h.query && Object.keys(h.query).length ? `query ${JSON.stringify(h.query)}` : null, h.ok ? 'good' : 'bad');
+      break;
+    }
+    case 'fallback':
+      addEvent('fallback', `${ev.from} fell through`, ev.why, 'bad');
+      break;
+    case 'unresolved':
+      addEvent('unresolved', `nothing could answer: ${ev.need}`, null, 'bad');
+      break;
+    case 'error':
+      addEvent('error', `run failed: ${ev.message}`, null, 'bad');
+      break;
+    case 'done':
+      renderDone(ev.trace);
+      break;
+  }
+}
+
+function renderDone(trace) {
+  $('answer-text').textContent = trace.answer || '(no answer)';
+  const gate = $('gate');
+  if (!trace.gate) {
+    gate.className = 'gate';
+    gate.textContent = '';
+  } else if (trace.gate.ok) {
+    gate.className = 'gate good';
+    gate.textContent = `every number in the answer appears in the evidence (${trace.gate.numbers.length} checked)`;
+  } else {
+    gate.className = 'gate bad';
+    gate.textContent = `unsupported number(s) in the answer: ${trace.gate.unsupported.join(', ')} - the answer is shown as written`;
+  }
+
+  const table = $('sources');
+  table.replaceChildren();
+  const head = el('tr');
+  ['#', 'service', 'route', 'ms'].forEach(h => head.append(el('th', { text: h })));
+  table.append(head);
+  (trace.lines || []).forEach(line => {
+    const hop = trace.hops.find(h => h.route_id === line.route) || {};
+    const tr = el('tr');
+    tr.append(el('td', { text: String(line.cite) }));
+    tr.append(el('td', { text: line.provider }));
+    tr.append(el('td', { text: line.route }));
+    tr.append(el('td', { text: String(hop.ms ?? '-') }));
+    table.append(tr);
+  });
+  $('status').textContent = `done in ${(trace.ms / 1000).toFixed(1)}s across ${trace.providers.length} service(s)`;
+}
+
+async function start() {
+  const goal = $('goal').value.trim();
+  if (!goal) return;
+  $('run').disabled = true;
+  $('status').textContent = 'starting...';
+  $('events').replaceChildren();
+  $('answer-text').textContent = '';
+  $('gate').textContent = '';
+  $('sources').replaceChildren();
+  $('output').hidden = false;
+
+  try {
+    const res = await fetch('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ goal }) });
+    const { id, error } = await res.json();
+    if (!res.ok || !id) throw new Error(error || 'could not start the run');
+    const es = new EventSource(`/api/run/${id}/events`);
+    es.onmessage = m => { try { handle(JSON.parse(m.data)); } catch {} };
+    es.addEventListener('end', () => { es.close(); $('run').disabled = false; });
+    es.onerror = () => { es.close(); $('run').disabled = false; };
+  } catch (e) {
+    $('status').textContent = 'error: ' + e.message;
+    $('run').disabled = false;
+  }
+}
+
+async function boot() {
+  const ex = $('examples');
+  for (const g of EXAMPLES) {
+    const b = el('button', { text: g });
+    b.addEventListener('click', () => { $('goal').value = g; });
+    ex.append(b);
+  }
+  $('run').addEventListener('click', start);
+  try {
+    const r = await fetch('/api/catalogue');
+    const c = await r.json();
+    $('catalogue').textContent = `${c.providers} providers · ${c.categories} categories · ${c.routes.managed + c.routes.public + c.routes.instant} routes callable (${c.routes.managed} credential-managed)`;
+  } catch {
+    $('catalogue').textContent = 'catalogue unavailable';
+  }
+}
+
+boot();
+
+</script>
+</body>
+</html>
