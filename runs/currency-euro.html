@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Switchboard — recorded run</title>
+<style>:root {
+  --ink: #111111;
+  --ink-2: #555555;
+  --ink-3: #8A8A8A;
+  --rule: #E5E5E5;
+  --paper: #FFFFFF;
+  --good: #1F6B3A;
+  --bad: #8A2B2B;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: var(--paper); color: var(--ink); }
+body { font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-weight: 400; }
+.col { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+
+.head { border-bottom: 1px solid var(--rule); padding: 48px 0 24px; }
+h1 { font-size: 28px; font-weight: 600; margin: 0 0 12px; letter-spacing: -0.01em; }
+.lede { margin: 0 0 12px; color: var(--ink-2); max-width: 760px; }
+.meta { margin: 0; font: 13px/1.5 var(--mono); font-weight: 500; color: var(--ink-3); }
+
+main { padding: 0 0 24px; }
+.label { font-size: 13px; font-weight: 500; color: var(--ink-3); text-transform: none; margin: 0 0 8px; }
+section { padding: 24px 0; border-bottom: 1px solid var(--rule); }
+
+textarea { width: 100%; font: 15px/1.5 inherit; color: var(--ink); background: transparent; border: 0; border-bottom: 1px solid var(--rule); padding: 8px 0; resize: vertical; }
+textarea:focus { outline: none; border-bottom-color: var(--ink); }
+.row { display: flex; align-items: baseline; gap: 16px; margin: 16px 0 0; }
+button { font: 15px/1 inherit; font-weight: 500; cursor: pointer; border-radius: 0; }
+button.primary { background: var(--ink); color: #fff; border: 1px solid var(--ink); padding: 12px 24px; }
+button.primary:disabled { opacity: 0.4; cursor: default; }
+.hint { font-size: 13px; color: var(--ink-3); }
+.examples { display: flex; flex-direction: column; align-items: flex-start; margin: 24px 0 0; }
+.examples button { background: transparent; border: 0; border-bottom: 1px solid var(--rule); color: var(--ink-2); padding: 8px 0; font-weight: 400; text-align: left; font-size: 15px; }
+.examples button:hover { color: var(--ink); border-bottom-color: var(--ink); }
+
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: start; }
+@media (max-width: 860px) { .grid { grid-template-columns: 1fr; gap: 24px; } }
+
+ol { list-style: none; margin: 0; padding: 0; }
+li { padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 15px; color: var(--ink-2); }
+li .what { color: var(--ink); }
+li .why { display: block; font: 13px/1.5 var(--mono); color: var(--ink-3); overflow-wrap: anywhere; }
+li.bad .what { color: var(--bad); }
+li.good .what { color: var(--good); }
+li.stage { color: var(--ink-3); font: 13px/1.5 var(--mono); }
+
+.answer-text { font-size: 15px; line-height: 1.6; margin: 0 0 12px; min-height: 24px; overflow-wrap: anywhere; }
+.gate { font: 13px/1.5 var(--mono); color: var(--ink-3); margin: 0 0 24px; }
+.gate.bad { color: var(--bad); }
+.gate.good { color: var(--good); }
+.sources-label { margin-top: 8px; }
+table { width: 100%; border-collapse: collapse; font: 13px/1.5 var(--mono); }
+th, td { text-align: left; padding: 8px 8px 8px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { color: var(--ink-3); font-weight: 500; }
+td { color: var(--ink-2); word-break: break-word; }
+
+.foot { border-top: 1px solid var(--rule); padding: 24px 0 48px; }
+.foot p { margin: 0; font-size: 13px; color: var(--ink-3); max-width: 800px; }
+.goal-text { font-size: 18px; line-height: 1.5; margin: 0 0 8px; }
+</style></head>
+<body>
+<header class="head"><div class="col">
+  <h1>Switchboard</h1>
+  <p class="lede">A recorded run against the live Produck API, saved as JSON and rendered here with no server and no network. Every call below really happened.</p>
+  <p class="meta">frankfurter, wikipedia answered · 0 call(s) failed and are shown as failed</p>
+</div></header>
+<main class="col">
+  <section class="ask">
+    <div class="label">Goal</div>
+    <p class="goal-text">Convert 500 EUR to INR, and what does Wikipedia say about the euro?</p>
+    <p class="hint">recorded Thu, 31 Dec 2026 22:03:03 GMT · 2 calls · 2229 ms · planner deterministic</p>
+  </section>
+  <section class="grid">
+    <div class="trace"><div class="label">What it did</div><ol><li class="stage"><span class="what">splitting the goal into things that need looking up</span></li><li><span class="what">Plan: 2 thing(s) to look up</span><span class="why">Convert 500 EUR to INR   |   what does Wikipedia say about the euro</span></li><li class="stage"><span class="what">searching the catalogue for: Convert 500 EUR to INR</span></li><li><span class="what">4 service(s) can do that; 4 need no extra credential (161ms)</span><span class="why">frankfurter, coingecko, firecrawl, finnhub</span></li><li><span class="what">4 route(s) inside frankfurter (403ms)</span><span class="why">frankfurter:get:/rate/{base}/{quote} 7.37   frankfurter:get:/rates 6.66   frankfurter:get:/coverage 6.53</span></li><li><span class="what">calling frankfurter:get:/rate/{base}/{quote}</span><span class="why">{} path {&quot;base&quot;:&quot;EUR&quot;,&quot;quote&quot;:&quot;INR&quot;} — text 0.00 · callable tier 3 · 1063 successful calls seen · every parameter can be filled from the goal (2) · catalogue rank 3</span></li><li class="good"><span class="what">frankfurter:get:/rate/{base}/{quote} returned data in 547ms</span></li><li class="stage"><span class="what">searching the catalogue for: what does Wikipedia say about the euro</span></li><li><span class="what">4 service(s) can do that; 4 need no extra credential (140ms)</span><span class="why">wikipedia, frankfurter, gleif, defillama</span></li><li><span class="what">4 route(s) inside wikipedia (411ms)</span><span class="why">wikipedia:get:/page/summary/{title} 9.25   wikipedia:get:/page/html/{title} 7.9   wikipedia:get:/data/i18n/{type} -2.7</span></li><li><span class="what">calling wikipedia:get:/page/summary/{title}</span><span class="why">{} path {&quot;title&quot;:&quot;the euro&quot;} — text 0.00 · callable tier 3 · 1204 successful calls seen · every parameter can be filled from the goal (1) · catalogue rank 1</span></li><li class="good"><span class="what">wikipedia:get:/page/summary/{title} returned data in 124ms</span></li><li class="stage"><span class="what">writing one answer from what came back</span></li></ol></div>
+    <div class="answer">
+      <div class="label">Answer</div>
+      <p class="answer-text">Here is what came back. frankfurter (frankfurter:get:/rate/{base}/{quote}) returned rate: 99.26; date: 2027-01-01 [1]. wikipedia (wikipedia:get:/page/summary/{title}) returned title: Euro; description: Currency of the European Union; displaytitle: Euro; wikibase_item: Q4916 [2].</p>
+      <div class="gate good">every number in the answer appears in the evidence (2 checked)</div>
+      <div class="label sources-label">Sources</div>
+      <table><tr><th>#</th><th>service</th><th>route</th><th>ms</th></tr><tr><td>1</td><td>frankfurter</td><td>frankfurter:get:/rate/{base}/{quote}</td><td>547</td></tr><tr><td>2</td><td>wikipedia</td><td>wikipedia:get:/page/summary/{title}</td><td>124</td></tr></table>
+    </div>
+  </section>
+</main>
+<footer class="col foot"><p>Services come from the Produck catalogue. The needs come from the goal, the services come from a catalogue search, and a call that fails or comes back empty is shown as failed, never smoothed over.</p></footer>
+</body></html>
