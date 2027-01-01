@@ -286,7 +286,7 @@ td:first-child { color: var(--ink); }
 </style>
 </head>
 <body class="app">
-<p class="recorded-note"><strong>Recorded run.</strong> This page is one real run of the local app, saved on 2027-01-01 06:22 UTC. It is not live: nothing here calls anything. To run it yourself, download the repo, run <code>node server.mjs</code> in that folder, and open <code>http://localhost:8000/app.html</code>.</p>
+<p class="recorded-note"><strong>Recorded run.</strong> This page is one real run of the local app, saved on 2027-01-01 06:45 UTC. It is not live: nothing here calls anything. To run it yourself, download the repo, run <code>node server.mjs</code> in that folder, and open <code>http://localhost:8000/app.html</code>.</p>
 <header class="bar">
   <div class="bar-inner">
     <div class="bar-left">
@@ -329,7 +329,7 @@ td:first-child { color: var(--ink); }
     <section class="command">
       <p class="mono label">Instruction</p>
       <p class="recorded-command">who owes me</p>
-      <p class="mono hintline">Recorded run · 4 operations in 1200 ms · read-only</p>
+      <p class="mono hintline">Recorded run · 5 operations in 4478 ms · read-only</p>
     </section>
 
     <section class="result">
@@ -340,33 +340,28 @@ td:first-child { color: var(--ink); }
       <ul class="findings">
 <li>77,47,135 is outstanding in total, of which 46,99,414 has passed its due date.</li>
 <li>The oldest unpaid invoice is 242 days past due.</li>
-<li>Meridian Polymers LLP: 19,72,326 outstanding, oldest 186 days overdue, marked escalate.</li>
-<li>Sunrise Textiles Pvt Ltd: 13,51,211 outstanding, oldest 176 days overdue, marked escalate.</li>
-<li>Kaveri Traders: 12,14,654 outstanding, oldest 242 days overdue, marked escalate.</li>
-<li>Northline Logistics: 11,46,224 outstanding, oldest 172 days overdue, marked escalate.</li>
-<li>At the frankfurter rate of 0.010689 USD per INR on 2027-01-02, that is about 50,232 USD [frankfurter].</li>
+<li>Meridian Polymers LLP: 19,72,326 outstanding (21,082 USD at the live rate), oldest 186 days overdue, marked escalate; registry: no match.</li>
+<li>Sunrise Textiles Pvt Ltd: 13,51,211 outstanding (14,443 USD at the live rate), oldest 176 days overdue, marked escalate; registry: no match.</li>
+<li>Kaveri Traders: 12,14,654 outstanding (12,983 USD at the live rate), oldest 242 days overdue, marked escalate; registry: no match.</li>
+<li>Northline Logistics: 11,46,224 outstanding (12,252 USD at the live rate), oldest 172 days overdue, marked escalate; registry: no match.</li>
+<li>Every client name was checked against the company registry through the catalogue: 0 of 6 resolved.</li>
+<li>At the frankfurter rate of 0.010689 USD per INR on 2027-01-02, that is about 82,809 USD [frankfurter].</li>
       </ul>
       <div class="table-wrap">
-        <p class="mono label">Overdue invoices, most overdue first</p>
+        <p class="mono label">Clients with overdue balances, largest first</p>
         <table>
-          <thead><tr><th>Invoice</th><th>Client</th><th>Due</th><th>Overdue days</th><th>Outstanding</th></tr></thead>
-          <tbody><tr><td>SI-0858</td><td>Kaveri Traders</td><td>2026-05-04</td><td>242</td><td>1,50,213</td></tr>
-<tr><td>SI-0859</td><td>Meridian Polymers LLP</td><td>2026-06-29</td><td>186</td><td>4,12,496</td></tr>
-<tr><td>SI-0446</td><td>Sunrise Textiles Pvt Ltd</td><td>2026-07-09</td><td>176</td><td>27,918</td></tr>
-<tr><td>SI-0860</td><td>Sunrise Textiles Pvt Ltd</td><td>2026-07-09</td><td>176</td><td>2,84,880</td></tr>
-<tr><td>SI-0448</td><td>Kaveri Traders</td><td>2026-07-10</td><td>175</td><td>38,072</td></tr>
-<tr><td>SI-0450</td><td>Northline Logistics</td><td>2026-07-13</td><td>172</td><td>12,637</td></tr>
-<tr><td>SI-0452</td><td>Deccan Hardware</td><td>2026-07-15</td><td>170</td><td>10,356</td></tr>
-<tr><td>SI-0449</td><td>Kaveri Traders</td><td>2026-07-23</td><td>162</td><td>25,895</td></tr>
-<tr><td>SI-0447</td><td>Meridian Polymers LLP</td><td>2026-08-10</td><td>144</td><td>19,879</td></tr>
-<tr><td>SI-0466</td><td>Northline Logistics</td><td>2026-08-13</td><td>141</td><td>35,804</td></tr>
-<tr><td>SI-0464</td><td>Kaveri Traders</td><td>2026-08-14</td><td>140</td><td>16,374</td></tr>
-<tr><td>SI-0465</td><td>Kaveri Traders</td><td>2026-08-14</td><td>140</td><td>22,722</td></tr></tbody>
+          <thead><tr><th>Client</th><th>Invoices overdue</th><th>Oldest (days)</th><th>Outstanding</th><th>Outstanding (USD)</th><th>Registry</th></tr></thead>
+          <tbody><tr><td>Meridian Polymers LLP</td><td>51</td><td>186</td><td>19,72,326</td><td>21,082 USD</td><td>no match</td></tr>
+<tr><td>Sunrise Textiles Pvt Ltd</td><td>49</td><td>176</td><td>13,51,211</td><td>14,443 USD</td><td>no match</td></tr>
+<tr><td>Kaveri Traders</td><td>54</td><td>242</td><td>12,14,654</td><td>12,983 USD</td><td>no match</td></tr>
+<tr><td>Northline Logistics</td><td>50</td><td>172</td><td>11,46,224</td><td>12,252 USD</td><td>no match</td></tr>
+<tr><td>Deccan Hardware</td><td>48</td><td>170</td><td>11,14,589</td><td>11,914 USD</td><td>no match</td></tr>
+<tr><td>Bluepeak Systems</td><td>47</td><td>137</td><td>9,48,131</td><td>10,135 USD</td><td>no match</td></tr></tbody>
         </table>
       </div>
-      <ul class="caveats"><li>Balances are as of the books' as-of date; receipts after that date are not reflected.</li></ul>
+      <ul class="caveats"><li>Balances are as of the books' as-of date; receipts after that date are not reflected.</li><li>USD figures are converted at the rate this run fetched through the catalogue; they are not a second set of books.</li><li>The six client names in this sample book are invented, so the registry returns no match for them. That is the flag working, not the lookup failing: run "verify the legal entity for Infosys" to see the same lookup return a record.</li></ul>
       <div class="answer-foot">
-        <p class="mono">Evidence check · every figure in this answer appears in the operation responses (32 checked).</p>
+        <p class="mono">Evidence check · every figure in this answer appears in the operation responses (31 checked).</p>
         <p class="mono">Sources · Simulated sample books · TallyPrime not connected · read-only</p>
       </div>
     </section>
@@ -383,7 +378,7 @@ td:first-child { color: var(--ink); }
       </li>
 
       <li>
-        <div class="tl-head"><span class="tl-op mono">receivables</span><span class="tl-ms mono">1 ms</span></div>
+        <div class="tl-head"><span class="tl-op mono">receivables</span><span class="tl-ms mono">0 ms</span></div>
         <p class="tl-title">Outstanding receivables · 40 rows</p>
         <p class="tl-src mono">Simulated sample books · TallyPrime: not connected — connection refused at http://127.0.0.1:9000</p>
         <p class="tl-args mono">args {"asOf":"2027-01-01"}</p>
@@ -397,8 +392,15 @@ td:first-child { color: var(--ink); }
       </li>
 
       <li>
-        <div class="tl-head"><span class="tl-op mono">produck:fx</span><span class="tl-ms mono">152 ms</span></div>
-        <p class="tl-title">Currency conversion through the catalogue · 1 row</p>
+        <div class="tl-head"><span class="tl-op mono">produck:entities</span><span class="tl-ms mono">3692 ms</span></div>
+        <p class="tl-title">Client registry check: 6 names · 6 rows</p>
+        <p class="tl-src mono">Produck · gleif</p>
+        <p class="tl-args mono">args {"names":["Meridian Polymers LLP","Sunrise Textiles Pvt Ltd","Kaveri Traders","Northline Logistics","Deccan Hardware","Bluepeak Systems"]}</p>
+      </li>
+
+      <li>
+        <div class="tl-head"><span class="tl-op mono">produck:fx</span><span class="tl-ms mono">134 ms</span></div>
+        <p class="tl-title">Currency conversion through the catalogue · 8 rows</p>
         <p class="tl-src mono">Produck · frankfurter</p>
         <p class="tl-args mono">args {"path_params":{"base":"INR","quote":"USD"}}</p>
       </li>
@@ -406,7 +408,7 @@ td:first-child { color: var(--ink); }
     <section class="audit-block">
       <p class="mono label">Audit trail</p>
       <ul class="audit">
-        <li><span class="mono">overdue · 4 ops · read-only · 2027-01-01 06:22 UTC</span><p class="audit-cmd">who owes me</p></li>
+        <li><span class="mono">overdue · 5 ops · read-only · 2027-01-01 06:45 UTC</span><p class="audit-cmd">who owes me</p></li>
       </ul>
     </section>
   </aside>

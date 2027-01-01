@@ -1543,6 +1543,39 @@ async function entityLookup(name) {
   };
 }
 
+// Registry check for a list of counterparty names, one catalogue call each, bounded concurrency.
+// Names that do not resolve come back with ok:false rather than being dropped, because a missing
+// registration is itself the finding a reviewer needs to see.
+async function entitiesLookup(names) {
+  const unique = [...new Set((names || []).filter(Boolean))];
+  const started = Date.now();
+  const results = [];
+  const queue = [...unique];
+  const workers = Array.from({ length: Math.min(3, queue.length || 1) }, async () => {
+    while (queue.length) {
+      const name = queue.shift();
+      try {
+        const r = await entityLookup(name);
+        results.push({
+          name, ok: Boolean(r.ok), legalName: r.name || null, lei: r.lei || null,
+          status: r.status || null, provider: r.provider || null, route: r.route || null,
+          error: r.ok ? null : r.error || 'no registry match',
+        });
+      } catch (e) {
+        results.push({ name, ok: false, legalName: null, lei: null, status: null, error: e.message });
+      }
+    }
+  });
+  await Promise.all(workers);
+  // keep the order the caller gave, so the table and the timeline line up
+  results.sort((a, b) => unique.indexOf(a.name) - unique.indexOf(b.name));
+  return {
+    ok: results.some(r => r.ok),
+    results, attempted: unique.length, resolved: results.filter(r => r.ok).length,
+    provider: results.find(r => r.provider)?.provider || null, ms: Date.now() - started,
+  };
+}
+
 
 // ===== lib/accounting/router.mjs =====
 // Inference for the instruction router. Weights are trained by train-router.mjs and loaded from
@@ -1715,6 +1748,26 @@ function scoreRow(values, model) {
 const accWf_inr = n => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(Math.round(n));
 const pct = n => `${n > 0 ? '+' : ''}${n.toFixed(1)}%`;
 
+// USD figures come only from the live rate fetched in this run: no cached or assumed rate is used.
+function usdOf(fx, amount) {
+  const hit = fx?.conversions?.find(c => c.inr === Math.round(amount));
+  return hit ? `${accWf_inr(hit.usd)} USD` : 'not converted';
+}
+
+// What the registry said about a counterparty name, or that it did not resolve.
+function registryOf(entities, name) {
+  const hit = entities?.results?.find(x => x.name === name);
+  if (!hit) return 'not checked';
+  if (!hit.ok) return 'no match';
+  return hit.legalName || 'resolved';
+}
+
+// The LEI, where there is one, is long enough that it belongs in the findings rather than a table cell.
+function leiOf(entities, name) {
+  const hit = entities?.results?.find(x => x.name === name);
+  return hit?.ok && hit.lei ? `LEI ${hit.lei}` : null;
+}
+
 // The Produck leg of an answer: a real market-data call, cited, or an explicit "not available".
 function fxFinding(fx) {
   if (!fx) return [];
@@ -1729,8 +1782,9 @@ const WORKFLOWS = [
     command: 'Find all clients with overdue payments and summarise their outstanding balances.',
     keywords: ['overdue', 'receivable', 'outstanding', 'clients owe', 'collections', 'debtors', 'due'],
     ops: ['receivables', 'clientStatus'],
-    produck: ['fx'],
-    fxAmount: r => r.receivables.totals.overdue,
+    produck: ['entities', 'fx'],
+    clientNames: r => r.clientStatus.rows.map(x => x.client),
+    fxAmounts: r => [r.receivables.totals.outstanding, r.receivables.totals.overdue, ...r.clientStatus.rows.map(x => x.outstanding)],
     compose(r) {
       const rec = r.receivables, cli = r.clientStatus;
       const top = [...cli.rows].filter(x => x.oldestOverdueDays > 0).slice(0, 4);
@@ -1739,15 +1793,21 @@ const WORKFLOWS = [
         findings: [
           `${accWf_inr(rec.totals.outstanding)} is outstanding in total, of which ${accWf_inr(rec.totals.overdue)} has passed its due date.`,
           `The oldest unpaid invoice is ${rec.totals.oldestDays} days past due.`,
-          ...top.map(c => `${c.client}: ${accWf_inr(c.outstanding)} outstanding, oldest ${c.oldestOverdueDays} days overdue, marked ${c.status}.`),
+          ...top.map(c => `${c.client}: ${accWf_inr(c.outstanding)} outstanding (${usdOf(r.fx, c.outstanding)} at the live rate), oldest ${c.oldestOverdueDays} days overdue, marked ${c.status}; registry: ${registryOf(r.entities, c.client)}.`),
+          r.entities ? `Every client name was checked against the company registry through the catalogue: ${r.entities.resolved} of ${r.entities.attempted} resolved.` : 'The registry check did not run.',
           ...fxFinding(r.fx),
         ],
         table: {
-          caption: 'Overdue invoices, most overdue first',
-          columns: ['Invoice', 'Client', 'Due', 'Overdue days', 'Outstanding'],
-          rows: rec.rows.slice(0, 12).map(x => [x.invoice, x.client, x.dueDate, String(x.overdueDays), accWf_inr(x.outstanding)]),
+          caption: 'Clients with overdue balances, largest first',
+          columns: ['Client', 'Invoices overdue', 'Oldest (days)', 'Outstanding', 'Outstanding (USD)', 'Registry'],
+          rows: [...cli.rows].filter(x => x.oldestOverdueDays > 0).sort((a, b) => b.outstanding - a.outstanding)
+            .map(x => [x.client, String(x.invoices), String(x.oldestOverdueDays), accWf_inr(x.outstanding), usdOf(r.fx, x.outstanding), registryOf(r.entities, x.client)]),
         },
-        caveats: ['Balances are as of the books\' as-of date; receipts after that date are not reflected.'],
+        caveats: [
+          'Balances are as of the books\' as-of date; receipts after that date are not reflected.',
+          'USD figures are converted at the rate this run fetched through the catalogue; they are not a second set of books.',
+          'The six client names in this sample book are invented, so the registry returns no match for them. That is the flag working, not the lookup failing: run "verify the legal entity for Infosys" to see the same lookup return a record.',
+        ],
       };
     },
   },
@@ -1851,7 +1911,7 @@ const WORKFLOWS = [
     keywords: ['revenue', 'turnover', 'three years', 'year on year', 'compare sales', 'growth'],
     ops: ['revenueByYear'],
     produck: ['fx'],
-    fxAmount: r => r.revenueByYear.rows[r.revenueByYear.rows.length - 1].aprToDec,
+    fxAmounts: r => r.revenueByYear.rows.flatMap(x => [x.revenue, x.aprToDec]),
     compose(r) {
       const y = r.revenueByYear;
       const last = y.rows[y.rows.length - 1];
@@ -1859,14 +1919,14 @@ const WORKFLOWS = [
       return {
         headline: `Revenue is ${accWf_inr(last.aprToDec)} for April to December of ${last.fy}, ${pct(last.growth)} on the same months last year.`,
         findings: [
-          ...y.rows.map(x => `${x.fy}: ${accWf_inr(x.revenue)} invoiced over ${x.months} months${x.growth === null ? '' : `, ${pct(x.growth)} April to December`}.`),
+          ...y.rows.map(x => `${x.fy}: ${accWf_inr(x.revenue)} invoiced over ${x.months} months (${usdOf(r.fx, x.revenue)} at the live rate)${x.growth === null ? '' : `, ${pct(x.growth)} April to December`}.`),
           `${prev.fy} closed at ${accWf_inr(prev.revenue)} for the full year.`,
           ...fxFinding(r.fx),
         ],
         table: {
           caption: 'Revenue by financial year',
-          columns: ['Year', 'Months', 'Revenue', 'April to December', 'Growth'],
-          rows: y.rows.map(x => [x.fy, String(x.months), accWf_inr(x.revenue), accWf_inr(x.aprToDec), x.growth === null ? '—' : pct(x.growth)]),
+          columns: ['Year', 'Months', 'Revenue', 'Revenue (USD)', 'April to December', 'Growth'],
+          rows: y.rows.map(x => [x.fy, String(x.months), accWf_inr(x.revenue), usdOf(r.fx, x.revenue), accWf_inr(x.aprToDec), x.growth === null ? '—' : pct(x.growth)]),
         },
         caveats: ['The current year is part-year, so growth compares April to December in each year.'],
       };
@@ -1878,8 +1938,9 @@ const WORKFLOWS = [
     command: 'Prepare a client-wise accounting status report.',
     keywords: ['client status', 'client-wise', 'client wise', 'status report', 'per client'],
     ops: ['clientStatus', 'receivables'],
-    produck: ['fx'],
-    fxAmount: r => r.clientStatus.totals.outstanding,
+    produck: ['entities', 'fx'],
+    clientNames: r => r.clientStatus.rows.map(x => x.client),
+    fxAmounts: r => [r.clientStatus.totals.outstanding, ...r.clientStatus.rows.map(x => x.outstanding)],
     compose(r) {
       const c = r.clientStatus;
       const escalate = c.rows.filter(x => x.status === 'escalate');
@@ -1887,15 +1948,19 @@ const WORKFLOWS = [
         headline: `${c.totals.clients} clients billed ${accWf_inr(c.totals.billed)} with ${accWf_inr(c.totals.outstanding)} still outstanding.`,
         findings: [
           escalate.length ? `${escalate.length} client${escalate.length === 1 ? '' : 's'} need escalation: ${escalate.map(x => x.client).join(', ')}.` : 'No client is past 90 days overdue.',
-          ...c.rows.slice(0, 4).map(x => `${x.client}: billed ${accWf_inr(x.billed)}, received ${accWf_inr(x.received)}, outstanding ${accWf_inr(x.outstanding)}, oldest ${x.oldestOverdueDays} days.`),
+          ...c.rows.slice(0, 4).map(x => `${x.client}: billed ${accWf_inr(x.billed)}, received ${accWf_inr(x.received)}, outstanding ${accWf_inr(x.outstanding)} (${usdOf(r.fx, x.outstanding)}), oldest ${x.oldestOverdueDays} days; registry: ${registryOf(r.entities, x.client)}.`),
+          r.entities ? `Registry check on every client name: ${r.entities.resolved} of ${r.entities.attempted} resolved through the catalogue.` : 'The registry check did not run.',
           ...fxFinding(r.fx),
         ],
         table: {
-          caption: 'Client-wise status',
-          columns: ['Client', 'GSTIN', 'Invoices', 'Billed', 'Received', 'Outstanding', 'Status'],
-          rows: c.rows.map(x => [x.client, x.gstin, String(x.invoices), accWf_inr(x.billed), accWf_inr(x.received), accWf_inr(x.outstanding), x.status]),
+          caption: 'Client-wise status, with the registry result for each name',
+          columns: ['Client', 'Billed', 'Received', 'Outstanding', 'Outstanding (USD)', 'Status', 'Registry'],
+          rows: c.rows.map(x => [x.client, accWf_inr(x.billed), accWf_inr(x.received), accWf_inr(x.outstanding), usdOf(r.fx, x.outstanding), x.status, registryOf(r.entities, x.client)]),
         },
-        caveats: [],
+        caveats: [
+          'USD figures are converted at the rate this run fetched through the catalogue.',
+          'The sample client names are invented, so the registry returns no match for them; a real ledger would show the registered name and LEI in that column. Run "verify the legal entity for Infosys" to see the same lookup resolve.',
+        ],
       };
     },
   },
@@ -2077,26 +2142,45 @@ async function runCommand(command, emit = () => {}, opts = {}) {
     if (step === 'fx') {
       emit({ type: 'op-start', op: 'produck:fx' });
       const fx = await fxRate('INR', 'USD');
-      // the conversion is arithmetic over two retrieved values, and it is recorded in the evidence
-      const amount = workflow.fxAmount ? workflow.fxAmount(results) : null;
-      fx.amount = amount;
-      fx.converted = fx.ok && amount !== null ? Math.round(amount * fx.rate) : null;
+      // Every figure the answer will show in USD is converted here, from the one live rate, and each
+      // conversion goes into the evidence so the number accRun_gate can check it.
+      const amounts = workflow.fxAmounts ? workflow.fxAmounts(results) : (workflow.fxAmount ? [workflow.fxAmount(results)] : []);
+      fx.conversions = fx.ok
+        ? amounts.filter(a => typeof a === 'number' && Number.isFinite(a)).map(inrAmount => ({ inr: Math.round(inrAmount), usd: Math.round(inrAmount * fx.rate) }))
+        : [];
+      fx.amount = fx.conversions[0]?.inr ?? null;
+      fx.converted = fx.conversions[0]?.usd ?? null;
       results.fx = fx;
       trace.ops.push({
         op: 'produck:fx', title: 'Currency conversion through the catalogue',
-        args: fx.args || { base: 'INR', quote: 'USD' }, ms: fx.ms || 0, rows: fx.ok ? 1 : 0,
+        args: fx.args || { base: 'INR', quote: 'USD' }, ms: fx.ms || 0, rows: fx.ok ? Math.max(1, fx.conversions.length) : 0,
         source: { source: 'produck', label: `Produck · ${fx.provider || 'no service'}` },
-        totals: fx.ok ? { rate: fx.rate, date: fx.date, amount_inr: fx.amount, converted_usd: fx.converted } : { error: fx.error },
-        preview: fx.ok ? [{ rate: fx.rate, date: fx.date, base: fx.base, quote: fx.quote, amount_inr: fx.amount, converted_usd: fx.converted }] : [],
+        totals: fx.ok ? { rate: fx.rate, date: fx.date, conversions: fx.conversions.length, amount_inr: fx.amount, converted_usd: fx.converted } : { error: fx.error },
+        preview: fx.ok ? [{ rate: fx.rate, date: fx.date, base: fx.base, quote: fx.quote, conversions: fx.conversions }] : [],
       });
       emit({
         type: 'op-result', op: 'produck:fx', title: 'Currency conversion through the catalogue',
-        args: fx.args || {}, ms: fx.ms || 0, rows: fx.ok ? 1 : 0,
+        args: fx.args || {}, ms: fx.ms || 0, rows: fx.ok ? Math.max(1, fx.conversions.length) : 0,
         source: { source: 'produck', label: `Produck · ${fx.provider || 'no service'}` },
-        totals: fx.ok ? { rate: fx.rate, date: fx.date, amount_inr: fx.amount, converted_usd: fx.converted } : { error: fx.error },
-        preview: fx.ok ? [{ rate: fx.rate, date: fx.date, amount_inr: fx.amount, converted_usd: fx.converted }] : [],
-        note: fx.ok ? `${fx.provider} ${fx.route}` : fx.error,
+        totals: fx.ok ? { rate: fx.rate, date: fx.date, conversions: fx.conversions.length, amount_inr: fx.amount, converted_usd: fx.converted } : { error: fx.error },
+        preview: fx.ok ? [{ rate: fx.rate, date: fx.date, conversions: fx.conversions }] : [],
+        note: fx.ok ? `${fx.provider} ${fx.route} · ${fx.conversions.length} figures converted` : fx.error,
       });
+    }
+    if (step === 'entities') {
+      const names = workflow.clientNames ? workflow.clientNames(results) : [];
+      emit({ type: 'op-start', op: 'produck:entities' });
+      const reg = await entitiesLookup(names);
+      results.entities = reg;
+      const op = {
+        op: 'produck:entities', title: `Client registry check: ${reg.attempted} names`,
+        args: { names }, ms: reg.ms, rows: reg.attempted,
+        source: { source: 'produck', label: `Produck · ${reg.provider || 'no registry service'}` },
+        totals: { attempted: reg.attempted, resolved: reg.resolved, unresolved: reg.attempted - reg.resolved },
+        preview: reg.results,
+      };
+      trace.ops.push(op);
+      emit({ type: 'op-result', ...op, note: `${reg.resolved} of ${reg.attempted} names resolved in the registry` });
     }
     if (step === 'entity') {
       const name = workflow.entityName ? workflow.entityName(command) : null;
@@ -2123,11 +2207,20 @@ async function runCommand(command, emit = () => {}, opts = {}) {
 
   const answer = workflow.compose(results);
   const evidence = Object.values(results).map(r => {
-    if (r && r.ok !== undefined && (r.rate !== undefined || r.lei !== undefined || r.error !== undefined)) {
-      return { op: 'produck', rate: r.rate, date: r.date, amount_inr: r.amount, converted_usd: r.converted, name: r.name, lei: r.lei, status: r.status, error: r.error, provider: r.provider, route: r.route };
+    if (!r) return null;
+    // the registry check: every name and what came back, resolved or not
+    if (Array.isArray(r.results)) {
+      return { op: 'produck:entities', attempted: r.attempted, resolved: r.resolved, entities: r.results };
     }
-    return { op: r.op, args: r.args, totals: r.totals, rows: r.rows.slice(0, 60) };
-  });
+    if (r.ok !== undefined && (r.rate !== undefined || r.lei !== undefined || r.error !== undefined)) {
+      return {
+        op: 'produck', rate: r.rate, date: r.date, conversions: r.conversions,
+        amount_inr: r.amount, converted_usd: r.converted,
+        name: r.name, lei: r.lei, status: r.status, error: r.error, provider: r.provider, route: r.route,
+      };
+    }
+    return { op: r.op, args: r.args, totals: r.totals, rows: Array.isArray(r.rows) ? r.rows.slice(0, 60) : r.rows };
+  }).filter(Boolean);
   const text = [answer.headline, ...answer.findings, ...(answer.table ? answer.table.rows.flat() : [])].join(' ');
   trace.answer = answer;
   trace.gate = accRun_gate(text, evidence);

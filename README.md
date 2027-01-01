@@ -61,6 +61,15 @@ The books carry a truth label on each injected anomaly, so the model is measured
 
 Across the whole book the model flags 26 of the 28 injected anomalies and none of the 204 clean vouchers. Two caveats, both in the weights file: the held-out set is small, so the margin is directional rather than a promise, and the labels are the rules each injected entry breaks in a generated book, which measures recovery of known anomalies, not detection of real fraud. Each flagged voucher is shown with the three features that pushed it up, so the score can be argued with.
 
+### Where Produck carries the accounting mode
+
+Nothing in the accounting mode is hardcoded to a provider. Currency conversion and company-registry lookups are both discovered through the catalogue's own search and called through `/call`, and each one appears in the execution timeline with the provider it landed on and the arguments it was sent.
+
+- **Every USD figure** in the receivables, client-status and revenue answers comes from the single live rate that run fetched (frankfurter, in this build). The rate, the date and every converted figure are recorded in the run's evidence, so the number gate checks them like any other figure. There is no cached or assumed rate anywhere.
+- **Every client name** in the receivables and client-status answers is looked up in the company registry (GLEIF, in this build) in the same run. The table carries the registered name where one is found and `no match` where none is, and the answer states how many resolved.
+
+The sample client names are invented, so the registry returns no match for them: that is the flag working, not the lookup failing. `verify the legal entity for Infosys` runs the same lookup on a real name and returns the record.
+
 ## What it actually does
 
 For each thing the goal needs:
