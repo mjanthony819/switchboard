@@ -54,6 +54,9 @@ entries, bill allocations and narration. From those:
   total is used.
 - **Due date** — the bill credit period when Tally carries one; otherwise 30 days, and every such row
   says `dueDateBasis: "assumed 30 days: Tally carries no due date for this voucher"`.
+- **Party GSTIN** — read from the ledger master (`LEDGSTREGDETAILS.LIST` → `GSTIN`), because Tally keeps
+  it on the party ledger, not on the voucher. Client and vendor records carry it, and so do the
+  GSTR-2B rows the reconciliation compares against.
 
 The label follows the read, not the probe. `sourceLabel()` reports `TallyPrime · <company>` only when
 rows actually came back over the gateway; a gateway that answers but returns nothing readable leaves
@@ -63,7 +66,7 @@ would have labelled the sample book as TallyPrime, which was wrong.
 Tests, no Tally install needed:
 
 ```
-node lib/accounting/test-tally.mjs        # 22 checks: parser + operations over a fixture
+node lib/accounting/test-tally.mjs        # 28 checks: parser, GSTIN, operations over a fixture
 node lib/accounting/test-tally-live.mjs   # 8 checks: a stand-in gateway on a local port, end to end
 ```
 
@@ -89,4 +92,5 @@ changing the operation layer: `operations.mjs` only needs a `rows` array per ope
 - No writes. There is no voucher-creation, no master alteration, no GST filing, no payment.
 - No credentials. The gateway is local; nothing is stored.
 - No silent fallback. If the gateway is down, or answers with nothing readable, the run is labelled simulated and says why.
-- No GSTIN from the voucher path: Tally keeps the party GSTIN on the ledger master, not the voucher, so purchase rows carry `partyGstin: null` until that lookup is added.
+- No GSTIN when the ledger master is silent: if a party ledger has no registration block in Tally, its
+  rows carry `partyGstin: null` rather than a guessed number.
