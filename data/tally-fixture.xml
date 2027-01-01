@@ -1,0 +1,124 @@
+<!-- Fixture, not a captured response: this mirrors the voucher XML TallyPrime's collection export
+     is documented to return, so the parser can be tested without a Tally install. Every name in it
+     is invented. It is never served to a browser and never counted as evidence of a connection. -->
+<ENVELOPE>
+  <HEADER><TALLYREQUEST>Export Data</TALLYREQUEST></HEADER>
+  <BODY>
+    <DATA>
+      <TALLYMESSAGE>
+        <COMPANYNAME>Fixture Components Pvt Ltd</COMPANYNAME>
+        <VOUCHER VCHTYPE="Sales" ACTION="Create">
+          <DATE>20261105</DATE>
+          <VOUCHERTYPENAME>Sales</VOUCHERTYPENAME>
+          <VOUCHERNUMBER>SI/26-27/041</VOUCHERNUMBER>
+          <PARTYLEDGERNAME>Fixture Textiles Pvt Ltd</PARTYLEDGERNAME>
+          <AMOUNT>118000</AMOUNT>
+          <NARRATION>Invoice against PO 4412</NARRATION>
+          <ALLLEDGERENTRIES.LIST>
+            <LEDGERNAME>Fixture Textiles Pvt Ltd</LEDGERNAME>
+            <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>
+            <AMOUNT>-118000</AMOUNT>
+          </ALLLEDGERENTRIES.LIST>
+          <ALLLEDGERENTRIES.LIST>
+            <LEDGERNAME>Sales - Domestic</LEDGERNAME>
+            <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+            <AMOUNT>100000</AMOUNT>
+          </ALLLEDGERENTRIES.LIST>
+          <ALLLEDGERENTRIES.LIST>
+            <LEDGERNAME>Output CGST</LEDGERNAME>
+            <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+            <AMOUNT>9000</AMOUNT>
+          </ALLLEDGERENTRIES.LIST>
+          <ALLLEDGERENTRIES.LIST>
+            <LEDGERNAME>Output SGST</LEDGERNAME>
+            <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+            <AMOUNT>9000</AMOUNT>
+          </ALLLEDGERENTRIES.LIST>
+          <BILLALLOCATIONS.LIST>
+            <NAME>SI/26-27/041</NAME>
+            <BILLTYPE>New Ref</BILLTYPE>
+            <BILLCREDITPERIOD>30 Days</BILLCREDITPERIOD>
+            <AMOUNT>118000</AMOUNT>
+          </BILLALLOCATIONS.LIST>
+        </VOUCHER>
+        <VOUCHER VCHTYPE="Receipt" ACTION="Create">
+          <DATE>20261205</DATE>
+          <VOUCHERTYPENAME>Receipt</VOUCHERTYPENAME>
+          <VOUCHERNUMBER>RC/26-27/012</VOUCHERNUMBER>
+          <PARTYLEDGERNAME>Fixture Textiles Pvt Ltd</PARTYLEDGERNAME>
+          <AMOUNT>50000</AMOUNT>
+          <ALLLEDGERENTRIES.LIST>
+            <LEDGERNAME>Bank - Current</LEDGERNAME>
+            <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>
+            <AMOUNT>-50000</AMOUNT>
+          </ALLLEDGERENTRIES.LIST>
+          <ALLLEDGERENTRIES.LIST>
+            <LEDGERNAME>Fixture Textiles Pvt Ltd</LEDGERNAME>
+            <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+            <AMOUNT>50000</AMOUNT>
+          </ALLLEDGERENTRIES.LIST>
+          <BILLALLOCATIONS.LIST>
+            <NAME>SI/26-27/041</NAME>
+            <BILLTYPE>Agst Ref</BILLTYPE>
+            <AMOUNT>50000</AMOUNT>
+          </BILLALLOCATIONS.LIST>
+        </VOUCHER>
+        <VOUCHER VCHTYPE="Purchase" ACTION="Create">
+          <DATE>20261218</DATE>
+          <VOUCHERTYPENAME>Purchase</VOUCHERTYPENAME>
+          <VOUCHERNUMBER>PI/26-27/033</VOUCHERNUMBER>
+          <PARTYLEDGERNAME>Fixture Alloys</PARTYLEDGERNAME>
+          <AMOUNT>59000</AMOUNT>
+          <ALLLEDGERENTRIES.LIST>
+            <LEDGERNAME>Fixture Alloys</LEDGERNAME>
+            <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>
+            <AMOUNT>-59000</AMOUNT>
+          </ALLLEDGERENTRIES.LIST>
+          <ALLLEDGERENTRIES.LIST>
+            <LEDGERNAME>Purchases - Raw Material</LEDGERNAME>
+            <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+            <AMOUNT>50000</AMOUNT>
+          </ALLLEDGERENTRIES.LIST>
+          <ALLLEDGERENTRIES.LIST>
+            <LEDGERNAME>Input IGST</LEDGERNAME>
+            <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+            <AMOUNT>9000</AMOUNT>
+          </ALLLEDGERENTRIES.LIST>
+        </VOUCHER>
+        <VOUCHER VCHTYPE="Journal" ACTION="Create">
+          <DATE>20261231</DATE>
+          <VOUCHERTYPENAME>Journal</VOUCHERTYPENAME>
+          <VOUCHERNUMBER>JV/26-27/004</VOUCHERNUMBER>
+          <AMOUNT>12500</AMOUNT>
+          <ALLLEDGERENTRIES.LIST>
+            <LEDGERNAME>Rent</LEDGERNAME>
+            <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>
+            <AMOUNT>-12500</AMOUNT>
+          </ALLLEDGERENTRIES.LIST>
+          <ALLLEDGERENTRIES.LIST>
+            <LEDGERNAME>Fixture Alloys</LEDGERNAME>
+            <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+            <AMOUNT>12500</AMOUNT>
+          </ALLLEDGERENTRIES.LIST>
+        </VOUCHER>
+        <VOUCHER VCHTYPE="Credit Note" ACTION="Create">
+          <DATE>20261230</DATE>
+          <VOUCHERTYPENAME>Credit Note</VOUCHERTYPENAME>
+          <VOUCHERNUMBER>CN/26-27/002</VOUCHERNUMBER>
+          <PARTYLEDGERNAME>Fixture Textiles Pvt Ltd</PARTYLEDGERNAME>
+          <AMOUNT>11800</AMOUNT>
+          <ALLLEDGERENTRIES.LIST>
+            <LEDGERNAME>Sales - Domestic</LEDGERNAME>
+            <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>
+            <AMOUNT>-10000</AMOUNT>
+          </ALLLEDGERENTRIES.LIST>
+          <ALLLEDGERENTRIES.LIST>
+            <LEDGERNAME>Fixture Textiles Pvt Ltd</LEDGERNAME>
+            <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+            <AMOUNT>11800</AMOUNT>
+          </ALLLEDGERENTRIES.LIST>
+        </VOUCHER>
+      </TALLYMESSAGE>
+    </DATA>
+  </BODY>
+</ENVELOPE>
