@@ -265,7 +265,11 @@ td:first-child { color: var(--ink); }
   .command-row { flex-wrap: wrap; }
   .command-row .btn { width: 100%; }
   .table-wrap { overflow-x: auto; }
-  .table-wrap table { min-width: 560px; }
+  .table-wrap table { min-width: 0; }
+  /* the reasons are already written out in the findings above, so the phone table stays readable */
+  .table-wrap td.why, .table-wrap th.why { display: none; }
+  .table-wrap td, .table-wrap th { white-space: nowrap; }
+  .table-wrap td.wrap { min-width: 0; }
   .answer-head h1 { font-size: 26px; }
 }
 .main, .rail, .timeline-col { min-width: 0; }
@@ -405,16 +409,24 @@ function setOverride(id) {
   if (el) el.textContent = overrideWorkflow ? `workflow fixed to ${overrideWorkflow} for the next run` : '';
 }
 
+// storage can be unavailable (private mode, a third-party iframe); the page must still work without it
+function readHistory() {
+  try { return JSON.parse(localStorage.getItem('sb-history') || '[]'); } catch { return []; }
+}
+function writeHistory(list) {
+  try { localStorage.setItem('sb-history', JSON.stringify(list)); } catch {}
+}
+
 function historyAdd(command, workflow) {
   const key = 'sb-history';
-  const list = JSON.parse(localStorage.getItem(key) || '[]');
+  const list = readHistory();
   list.unshift({ command, workflow, at: Date.now() });
-  localStorage.setItem(key, JSON.stringify(list.slice(0, 8)));
+  writeHistory(list.slice(0, 8));
   renderHistory();
 }
 
 function renderHistory() {
-  const list = JSON.parse(localStorage.getItem('sb-history') || '[]');
+  const list = readHistory();
   const ul = $('history');
   ul.replaceChildren();
   if (!list.length) { ul.append(el('li', { class: 'empty mono', text: 'no runs yet' })); return; }
@@ -478,10 +490,11 @@ function renderAnswer(answer, trace) {
     const head = el('tr');
     for (const c of answer.table.columns) head.append(el('th', { text: c }));
     const wraps = new Set(['Client', 'Why it was flagged']);
+    const narrowHidden = new Set(['Why it was flagged']);
     table.append(head);
     for (const row of answer.table.rows) {
       const tr = el('tr');
-      answer.table.columns.forEach((c, i) => tr.append(el('td', { class: wraps.has(c) ? 'wrap' : '', text: String(row[i]) })));
+      answer.table.columns.forEach((c, i) => tr.append(el('td', { class: [wraps.has(c) ? 'wrap' : '', narrowHidden.has(c) ? 'why' : ''].join(' ').trim(), text: String(row[i]) })));
       table.append(tr);
     }
   } else {
@@ -604,12 +617,12 @@ async function boot() {
 
 // the history rail is per-browser; on a fresh browser seed it from the server's real audit trail
 async function seedHistory() {
-  if (JSON.parse(localStorage.getItem('sb-history') || '[]').length) return;
+  if (readHistory().length) return;
   try {
     const d = await (await fetch('/api/audit?limit=6')).json();
     const list = (d.entries || []).map(e => ({ command: e.command, workflow: e.workflow?.title || null, at: Date.parse(e.at) || Date.now() }));
     if (!list.length) return;
-    localStorage.setItem('sb-history', JSON.stringify(list.slice(0, 8)));
+    writeHistory(list.slice(0, 8));
     renderHistory();
   } catch {}
 }

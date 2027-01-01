@@ -265,7 +265,11 @@ td:first-child { color: var(--ink); }
   .command-row { flex-wrap: wrap; }
   .command-row .btn { width: 100%; }
   .table-wrap { overflow-x: auto; }
-  .table-wrap table { min-width: 560px; }
+  .table-wrap table { min-width: 0; }
+  /* the reasons are already written out in the findings above, so the phone table stays readable */
+  .table-wrap td.why, .table-wrap th.why { display: none; }
+  .table-wrap td, .table-wrap th { white-space: nowrap; }
+  .table-wrap td.wrap { min-width: 0; }
   .answer-head h1 { font-size: 26px; }
 }
 .main, .rail, .timeline-col { min-width: 0; }
