@@ -58,6 +58,9 @@ entries, bill allocations and narration. From those:
   the rupee over a real book.
 - **Due date** — the bill credit period when Tally carries one; otherwise 30 days, and every such row
   says `dueDateBasis: "assumed 30 days: Tally carries no due date for this voucher"`.
+- **Opening balances** — read from the same ledger master (`OPENINGBALANCE`), signed the way Tally
+  signs it (negative is a debit), and posted first in the trial balance with the row marked `opening`
+  so it is clear which figures came in as an opening rather than from a voucher.
 - **Party GSTIN** — read from the ledger master (`LEDGSTREGDETAILS.LIST` → `GSTIN`), because Tally keeps
   it on the party ledger, not on the voucher. Client and vendor records carry it, and so do the
   GSTR-2B rows the reconciliation compares against.
@@ -70,7 +73,7 @@ would have labelled the sample book as TallyPrime, which was wrong.
 Tests, no Tally install needed:
 
 ```
-node lib/accounting/test-tally.mjs        # 32 checks: parser, GSTIN, entries, operations over a fixture
+node lib/accounting/test-tally.mjs        # 36 checks: parser, GSTIN, entries, openings, operations over a fixture
 node lib/accounting/test-tally-live.mjs   # 8 checks: a stand-in gateway on a local port, end to end
 ```
 
