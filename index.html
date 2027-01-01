@@ -225,12 +225,13 @@ td:first-child { color: var(--ink); }
 .findings li:last-child { border-bottom: 1px solid var(--rule); }
 .findings li::before { content: '—'; font-family: var(--mono); color: var(--muted); margin-right: 14px; }
 
-.table-wrap { margin-top: 34px; }
+.table-wrap { margin-top: 34px; overflow-x: auto; max-width: 100%; }
 .table-wrap table { font-size: 12.5px; }
 .table-wrap th { padding-bottom: 9px; }
 .table-wrap td { padding: 9px 12px 9px 0; }
 .table-wrap td { white-space: nowrap; }
-.table-wrap td:nth-child(2) { white-space: normal; }
+.table-wrap td.wrap { white-space: normal; min-width: 190px; }
+.table-wrap th.wrap { min-width: 190px; }
 
 .caveats { list-style: none; margin: 22px 0 0; padding: 0; }
 .caveats li { font-size: 13px; color: var(--muted); border-left: 2px solid var(--rule); padding-left: 12px; margin-bottom: 8px; }
@@ -281,7 +282,7 @@ td:first-child { color: var(--ink); }
 </style>
 </head>
 <body class="app">
-<p class="recorded-note"><strong>Recorded run.</strong> This page is one real run of the local app, saved on 2027-01-01 06:02 UTC. It is not live: nothing here calls anything. To run it yourself, download the repo, run <code>node server.mjs</code> in that folder, and open <code>http://localhost:8000/app.html</code>.</p>
+<p class="recorded-note"><strong>Recorded run.</strong> This page is one real run of the local app, saved on 2027-01-01 06:22 UTC. It is not live: nothing here calls anything. To run it yourself, download the repo, run <code>node server.mjs</code> in that folder, and open <code>http://localhost:8000/app.html</code>.</p>
 <header class="bar">
   <div class="bar-inner">
     <div class="bar-left">
@@ -323,8 +324,8 @@ td:first-child { color: var(--ink); }
   <main class="main">
     <section class="command">
       <p class="mono label">Instruction</p>
-      <p class="recorded-command">Find all clients with overdue payments and summarise their outstanding balances.</p>
-      <p class="mono hintline">Recorded run · 3 operations in 1495 ms · read-only</p>
+      <p class="recorded-command">who owes me</p>
+      <p class="mono hintline">Recorded run · 4 operations in 1200 ms · read-only</p>
     </section>
 
     <section class="result">
@@ -371,7 +372,14 @@ td:first-child { color: var(--ink); }
     <p class="mono label">Execution</p>
     <ol class="timeline">
       <li>
-        <div class="tl-head"><span class="tl-op mono">receivables</span><span class="tl-ms mono">0 ms</span></div>
+        <div class="tl-head"><span class="tl-op mono">router</span><span class="tl-ms mono">0 ms</span></div>
+        <p class="tl-title">Instruction router</p>
+        <p class="tl-src mono">Learned router · multinomial naive bayes</p>
+        <p class="tl-args mono">args {"instruction":"who owes me"}</p>
+      </li>
+
+      <li>
+        <div class="tl-head"><span class="tl-op mono">receivables</span><span class="tl-ms mono">1 ms</span></div>
         <p class="tl-title">Outstanding receivables · 40 rows</p>
         <p class="tl-src mono">Simulated sample books · TallyPrime: not connected — connection refused at http://127.0.0.1:9000</p>
         <p class="tl-args mono">args {"asOf":"2027-01-01"}</p>
@@ -385,7 +393,7 @@ td:first-child { color: var(--ink); }
       </li>
 
       <li>
-        <div class="tl-head"><span class="tl-op mono">produck:fx</span><span class="tl-ms mono">323 ms</span></div>
+        <div class="tl-head"><span class="tl-op mono">produck:fx</span><span class="tl-ms mono">152 ms</span></div>
         <p class="tl-title">Currency conversion through the catalogue · 1 row</p>
         <p class="tl-src mono">Produck · frankfurter</p>
         <p class="tl-args mono">args {"path_params":{"base":"INR","quote":"USD"}}</p>
@@ -394,7 +402,7 @@ td:first-child { color: var(--ink); }
     <section class="audit-block">
       <p class="mono label">Audit trail</p>
       <ul class="audit">
-        <li><span class="mono">overdue · 3 ops · read-only · 2027-01-01 06:02 UTC</span><p class="audit-cmd">Find all clients with overdue payments and summarise their outstanding balances.</p></li>
+        <li><span class="mono">overdue · 4 ops · read-only · 2027-01-01 06:22 UTC</span><p class="audit-cmd">who owes me</p></li>
       </ul>
     </section>
   </aside>

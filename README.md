@@ -35,6 +35,32 @@ The repository's index.html is a saved run, not the app: it is what the public l
 
 The key stays on the server: the page calls this server, and the server calls Produck.
 
+## Two models, and what they are worth
+
+**The instruction router.** A multinomial naive Bayes classifier reads the instruction and proposes one of the eight workflows. It is trained on generated phrasings by `lib/accounting/train-router.mjs`, which writes `lib/accounting/router-weights.json`; inference is `lib/accounting/router.mjs`, plain JavaScript with no dependency, no key and no network. Retrain with `node lib/accounting/train-router.mjs` and the same weights come back, because the corpus and the split are seeded.
+
+It is measured on two held-out sets, because a test set drawn from the same templates as training tells you nothing:
+
+| Held-out set | Rows | Router | Keyword baseline | Majority baseline |
+| --- | --- | --- | --- | --- |
+| Unseen templates (base phrasings never trained on) | 144 | 79.9% | 33.3% | 11.1% |
+| Hand-written messy phrasings ("who owes me", "2b doesnt tally") | 33 | 90.9% | 48.5% | 15.2% |
+
+Both sets are synthetic or hand-written, not a sample of real instructions, so these are estimates and not field accuracy. The numbers come from the weights file itself, so they can be regenerated rather than taken on trust.
+
+The classifier has a ninth class, "not an accounting instruction", so it can decline instead of forcing every sentence into a workflow. Below 0.65 confidence the hand-written keyword rules decide, and if they match nothing the run says so and reads no data. The router only chooses the workflow; argument binding and every operation call stay deterministic. Its choice, confidence, what the rules said, and which of them decided are shown in the execution timeline, and picking a workflow in the left column overrides it for that run.
+
+**The anomaly scorer.** The unusual-entries workflow scores every expense voucher with a logistic regression over ten features computed from the vouchers themselves: amount against the ledger's own median, distance from that median in median-absolute-deviations, a round sum of 50,000 or more, a weekend posting, an amount just under the 1,00,000 approval line, a party never otherwise posted to that ledger, the same party and amount twice inside a week, a credit sitting in an expense ledger, a posting day the ledger does not use, and the entry's share of the ledger's value. Features are in `lib/accounting/features.mjs`, training in `lib/accounting/train-anomaly.mjs`, weights in `lib/accounting/anomaly-weights.json`, inference in `lib/accounting/anomaly.mjs`. Retrain with `node lib/accounting/train-anomaly.mjs`.
+
+The books carry a truth label on each injected anomaly, so the model is measured against a known answer rather than against itself. Held-out rows (a third of the vouchers, never trained on):
+
+| Held-out set | Rows | Positive | Precision | Recall | F1 |
+| --- | --- | --- | --- | --- | --- |
+| Anomaly model | 78 | 10 | 1.00 | 0.80 | 0.889 |
+| The three hand-written rules it replaces | 78 | 10 | 1.00 | 0.60 | 0.750 |
+
+Across the whole book the model flags 26 of the 28 injected anomalies and none of the 204 clean vouchers. Two caveats, both in the weights file: the held-out set is small, so the margin is directional rather than a promise, and the labels are the rules each injected entry breaks in a generated book, which measures recovery of known anomalies, not detection of real fraud. Each flagged voucher is shown with the three features that pushed it up, so the score can be argued with.
+
 ## What it actually does
 
 For each thing the goal needs:

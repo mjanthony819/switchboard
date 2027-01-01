@@ -1,5 +1,11 @@
 // Switchboard - single-file server. Generated from lib/*.mjs + server.mjs by build-bundle.mjs.
 
+import { appendFile, mkdir, readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
+import { extname, join, normalize, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 // ===== lib/text.mjs =====
 // Small, boring text tools: tokens, text_overlap scoring and the entities a goal mentions.
 // Everything here is deterministic on purpose - the same goal has to produce the same trace.
@@ -847,6 +853,14 @@ const iso = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
 const round = n => Math.round(n);
 
 function fyStart(fy) { return Number(fy.slice(0, 4)); }
+// a plain posting never lands on a weekend: it moves back to the Friday before
+function weekdaySafe(dateStr) {
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  const day = d.getUTCDay();
+  if (day === 6) d.setUTCDate(d.getUTCDate() - 1);
+  if (day === 0) d.setUTCDate(d.getUTCDate() - 2);
+  return d.toISOString().slice(0, 10);
+}
 function addDays(dateStr, days) {
   const d = new Date(`${dateStr}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
@@ -907,9 +921,13 @@ function makeVouchers() {
 
       for (const e of EXPENSE_LEDGERS) {
         if (e.months < 12 && month > 3) continue;
-        const amount = round(e.base * (0.92 + rand() * 0.16) * (month === 3 && e.ledger === 'Salaries' ? 1.09 : 1));
+        let amount = round(e.base * (0.92 + rand() * 0.16) * (month === 3 && e.ledger === 'Salaries' ? 1.09 : 1));
+        // ordinary postings stay clear of the anomaly rules, so a truth label means what it says:
+        // no round fifty-thousands, and nothing in the 95,000-99,999 band under the approval line
+        if (amount % 50000 === 0) amount += 137;
+        if (amount >= 95000 && amount < 100000) amount += 2600;
         vouchers.push({
-          id: id('EV'), type: 'expense', date: iso(calendarYear, month, 28), party: null,
+          id: id('EV'), type: 'expense', date: weekdaySafe(iso(calendarYear, month, 28)), party: null,
           ledger: e.ledger, group: e.group, taxable: amount, tax: 0, total: amount,
           fy: year.fy, source: 'simulated',
         });
@@ -948,16 +966,50 @@ function makeVouchers() {
     vouchers.push(copy);
   });
 
-  // three unusual entries: round sums, weekend dates, far above the ledger's normal size
-  const unusual = [
-    { date: iso(2026, 5, 17), ledger: 'Professional Fees', group: 'Indirect Expenses', amount: 450000 },
-    { date: iso(2026, 8, 15), ledger: 'Repairs & Maintenance', group: 'Indirect Expenses', amount: 385000 },
-    { date: iso(2026, 11, 22), ledger: 'Freight Outward', group: 'Direct Expenses', amount: 520000 },
+  // A labelled set of unusual entries in the current year. Each one carries the rule it breaks, so
+  // the anomaly model can be trained and tested against a known answer instead of against itself.
+  const ANOMALIES = [
+    // round sums at or above 100,000
+    ['round_sum', iso(2026, 5, 17), 'Professional Fees', 'Indirect Expenses', 450000, null],
+    ['round_sum', iso(2026, 7, 14), 'Repairs & Maintenance', 'Indirect Expenses', 250000, null],
+    ['round_sum', iso(2026, 9, 8), 'Freight Outward', 'Direct Expenses', 300000, null],
+    ['round_sum', iso(2026, 10, 6), 'Power & Fuel', 'Direct Expenses', 150000, null],
+    ['round_sum', iso(2026, 12, 2), 'Professional Fees', 'Indirect Expenses', 500000, null],
+    // posted on a weekend
+    ['weekend', iso(2026, 6, 6), 'Bank Charges', 'Indirect Expenses', 24800, null],
+    ['weekend', iso(2026, 8, 15), 'Repairs & Maintenance', 'Indirect Expenses', 38500, null],
+    ['weekend', iso(2026, 11, 22), 'Freight Outward', 'Direct Expenses', 52300, null],
+    ['weekend', iso(2026, 4, 4), 'Power & Fuel', 'Direct Expenses', 41800, null],
+    // far above what the ledger normally carries
+    ['far_above_median', iso(2026, 6, 19), 'Rent', 'Indirect Expenses', 340000, null],
+    ['far_above_median', iso(2026, 10, 21), 'Bank Charges', 'Indirect Expenses', 42000, null],
+    ['far_above_median', iso(2026, 12, 9), 'Interest on Term Loan', 'Finance Costs', 260000, null],
+    // just under a 100,000 approval line
+    ['just_under', iso(2026, 5, 12), 'Professional Fees', 'Indirect Expenses', 99500, null],
+    ['just_under', iso(2026, 8, 11), 'Repairs & Maintenance', 'Indirect Expenses', 99000, null],
+    ['just_under', iso(2026, 11, 5), 'Freight Outward', 'Direct Expenses', 98500, null],
+    ['just_under', iso(2026, 12, 16), 'Power & Fuel', 'Direct Expenses', 99900, null],
+    // a party that never otherwise appears against that ledger
+    ['rare_pairing', iso(2026, 7, 23), 'Rent', 'Indirect Expenses', 88000, 'Veda Chemicals'],
+    ['rare_pairing', iso(2026, 9, 17), 'Salaries', 'Indirect Expenses', 712000, 'Arun Transport Co'],
+    ['rare_pairing', iso(2026, 10, 28), 'Bank Charges', 'Indirect Expenses', 8600, 'Peninsular Packaging'],
+    ['rare_pairing', iso(2026, 11, 13), 'Interest on Term Loan', 'Finance Costs', 61000, 'Shakti Steel & Alloys'],
+    // the same amount to the same party twice inside a week
+    ['repeat_amount', iso(2026, 6, 10), 'Repairs & Maintenance', 'Indirect Expenses', 74500, 'Arun Transport Co'],
+    ['repeat_amount', iso(2026, 6, 12), 'Repairs & Maintenance', 'Indirect Expenses', 74500, 'Arun Transport Co'],
+    ['repeat_amount', iso(2026, 9, 22), 'Professional Fees', 'Indirect Expenses', 64000, 'Peninsular Packaging'],
+    ['repeat_amount', iso(2026, 9, 25), 'Professional Fees', 'Indirect Expenses', 64000, 'Peninsular Packaging'],
+    // a credit note sitting inside an expense ledger
+    ['credit_in_expense', iso(2026, 8, 27), 'Power & Fuel', 'Direct Expenses', -38600, null],
+    ['credit_in_expense', iso(2026, 12, 21), 'Freight Outward', 'Direct Expenses', -27400, null],
+    // posted on a day the ledger never uses
+    ['odd_posting_day', iso(2026, 5, 2), 'Salaries', 'Indirect Expenses', 651000, null],
+    ['odd_posting_day', iso(2026, 10, 3), 'Rent', 'Indirect Expenses', 84300, null],
   ];
-  for (const u of unusual) {
+  for (const [kind, date, ledger, group, amount, party] of ANOMALIES) {
     vouchers.push({
-      id: id('EV'), type: 'expense', date: u.date, party: null, ledger: u.ledger, group: u.group,
-      taxable: u.amount, tax: 0, total: u.amount, fy: '2026-27', source: 'simulated',
+      id: id('EV'), type: 'expense', date, party, ledger, group,
+      taxable: amount, tax: 0, total: amount, fy: '2026-27', source: 'simulated', anomaly: kind,
     });
   }
 
@@ -1234,27 +1286,31 @@ const OPS = {
     title: 'Unusual ledger entries',
     args: { fy: '2026-27' },
     async run({ books, fy }) {
-      const expenses = books.vouchers.filter(v => v.type === 'expense' && v.fy === fy);
-      const byLedger = new Map();
-      for (const v of expenses) {
-        const list = byLedger.get(v.ledger) || [];
-        list.push(v.total);
-        byLedger.set(v.ledger, list);
-      }
-      const flagged = [];
-      for (const v of expenses) {
-        const peers = (byLedger.get(v.ledger) || []).slice().sort((a, b) => a - b);
-        const median = peers[Math.floor(peers.length / 2)] || 0;
-        const weekday = new Date(`${v.date}T00:00:00Z`).getUTCDay();
-        const reasons = [];
-        if (median > 0 && v.total > median * 3) reasons.push(`${(v.total / median).toFixed(1)}× the median for ${v.ledger}`);
-        if (v.total >= 100000 && v.total % 50000 === 0) reasons.push('round sum of 50,000 or more');
-        if (weekday === 0 || weekday === 6) reasons.push('posted on a weekend');
-        if (reasons.length) flagged.push({ voucher: v.id, date: v.date, ledger: v.ledger, amount: v.total, reasons });
-      }
+      const model = await loadAnomalyModel();
+      const rows = expenseFeatures(books.vouchers).filter(r => r.voucher.fy === fy);
+      const scored = rows.map(r => {
+        const p = scoreRow(r.values, model);
+        // which features pushed this voucher up, so a reviewer can see the reason and not just a score
+        const contributions = model.features
+          .map((f, j) => ({ feature: f, label: FEATURE_LABELS[f], contribution: (r.values[f] - model.standardisation.mean[j]) / model.standardisation.sd[j] * model.weights[f] }))
+          .filter(c => c.contribution > 0)
+          .sort((a, b) => b.contribution - a.contribution)
+          .slice(0, 3);
+        return { r, p, contributions };
+      });
+      const flagged = scored.filter(x => x.p >= model.threshold)
+        .sort((a, b) => b.p - a.p);
       return {
-        rows: flagged.sort((a, b) => b.amount - a.amount).slice(0, 20),
-        totals: { flagged: flagged.length, value: flagged.reduce((a, r) => a + r.amount, 0), examined: expenses.length },
+        rows: flagged.slice(0, 20).map(x => ({
+          voucher: x.r.voucher.id, date: x.r.voucher.date, ledger: x.r.voucher.ledger,
+          amount: x.r.voucher.total, score: Number(x.p.toFixed(3)),
+          reasons: x.contributions.map(c => c.label),
+        })),
+        totals: {
+          flagged: flagged.length, examined: rows.length,
+          value: flagged.reduce((a, x) => a + Math.abs(x.r.voucher.total), 0),
+          threshold: model.threshold, model: model.kind,
+        },
       };
     },
   },
@@ -1486,6 +1542,171 @@ async function entityLookup(name) {
 }
 
 
+// ===== lib/accounting/router.mjs =====
+// Inference for the instruction router. Weights are trained by train-router.mjs and loaded from
+// router-weights.json; nothing here needs a key, a network call or a dependency.
+
+let accRouter_cached = null;
+
+async function loadModel() {
+  if (!accRouter_cached) accRouter_cached = JSON.parse(await readFile(new URL('./router-weights.json', import.meta.url), 'utf8'));
+  return accRouter_cached;
+}
+
+function tokenize(text) {
+  const words = String(text).toLowerCase().replace(/[^a-z0-9\s'-]/g, ' ').split(/\s+/).filter(Boolean);
+  const tokens = [];
+  for (const w of words) tokens.push(w);
+  for (let i = 0; i < words.length - 1; i++) tokens.push(words[i] + '_' + words[i + 1]);
+  return tokens;
+}
+
+// Returns the model's ranking for an instruction, or null if the weights are missing.
+async function propose(text) {
+  let model;
+  try { model = await loadModel(); } catch { return null; }
+  const scores = {};
+  for (const l of model.labels) scores[l] = model.prior[l];
+  for (const t of tokenize(text)) {
+    for (const l of model.labels) {
+      const w = model.likelihood[l][t];
+      scores[l] += w === undefined ? model.likelihood[l].__unknown : w;
+    }
+  }
+  const max = Math.max(...Object.values(scores));
+  const exps = Object.fromEntries(model.labels.map(l => [l, Math.exp(scores[l] - max)]));
+  const sum = Object.values(exps).reduce((a, b) => a + b, 0);
+  const ranked = Object.entries(exps).map(([l, v]) => [l, v / sum]).sort((a, b) => b[1] - a[1]);
+  return {
+    label: ranked[0][0],
+    confidence: Number(ranked[0][1].toFixed(3)),
+    second: ranked[1][0],
+    secondConfidence: Number(ranked[1][1].toFixed(3)),
+    model: {
+      kind: model.kind,
+      unseen_template_accuracy: model.measured.unseen_templates.accuracy,
+      hand_written_accuracy: model.measured.hand_written.accuracy,
+      keyword_baseline: model.measured.hand_written.keyword_baseline,
+    },
+  };
+}
+
+
+// ===== lib/accounting/features.mjs =====
+// Features for the anomaly scorer, computed from the vouchers alone. Shared by the training script
+// and by the audit workflow so the numbers a CA sees are the numbers the model was trained on.
+
+const FEATURES = [
+  'log_ratio_median',   // log of the amount against the ledger's own median
+  'robust_z',           // distance from the ledger median in median-absolute-deviations
+  'round_fifty_thousand',
+  'weekend',
+  'just_under_lakh',
+  'rare_pairing',       // this party has never been posted to this ledger before
+  'repeat_amount',      // same party, same amount, inside a week
+  'credit_in_expense',
+  'odd_posting_day',    // a day of the month this ledger does not normally use
+  'ledger_share',       // share of the ledger's own annual value
+];
+
+const FEATURE_LABELS = {
+  log_ratio_median: 'amount against the ledger median',
+  robust_z: 'distance from the ledger median (MAD)',
+  round_fifty_thousand: 'round sum of 50,000 or more',
+  weekend: 'posted on a weekend',
+  just_under_lakh: 'just under the 1,00,000 approval line',
+  rare_pairing: 'party never otherwise posted to this ledger',
+  repeat_amount: 'same party and amount twice inside a week',
+  credit_in_expense: 'credit sitting in an expense ledger',
+  odd_posting_day: 'posted on a day this ledger does not use',
+  ledger_share: 'unusually large share of the ledger',
+};
+
+const median = xs => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : 0; };
+const mad = xs => { const m = median(xs); return median(xs.map(x => Math.abs(x - m))) || 1; };
+const dayOf = d => new Date(`${d}T00:00:00Z`).getUTCDay();
+const dayNum = d => Number(d.slice(8, 10));
+
+// Builds one feature row per expense voucher, plus the context used to explain a flag.
+function expenseFeatures(vouchers) {
+  const expenses = vouchers.filter(v => v.type === 'expense');
+  const byLedger = new Map();
+  for (const v of expenses) {
+    const l = byLedger.get(v.ledger) || [];
+    l.push(v.total);
+    byLedger.set(v.ledger, l);
+  }
+  const stats = new Map();
+  for (const [ledger, amounts] of byLedger) {
+    const m = median(amounts);
+    stats.set(ledger, { median: m, mad: mad(amounts), total: amounts.reduce((a, b) => a + Math.abs(b), 0) || 1, n: amounts.length });
+  }
+  const pairCount = new Map();
+  const dayUse = new Map();
+  for (const v of expenses) {
+    if (v.party) {
+      const k = `${v.party}|${v.ledger}`;
+      pairCount.set(k, (pairCount.get(k) || 0) + 1);
+    }
+    const dk = v.ledger;
+    const map = dayUse.get(dk) || new Map();
+    const d = dayNum(v.date);
+    map.set(d, (map.get(d) || 0) + 1);
+    dayUse.set(dk, map);
+  }
+  const usualDays = new Map();
+  for (const [ledger, map] of dayUse) {
+    const top = [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([d]) => d);
+    usualDays.set(ledger, new Set(top));
+  }
+
+  return expenses.map(v => {
+    const st = stats.get(v.ledger);
+    const amount = v.total;
+    const abs = Math.abs(amount);
+    const ratio = st.median > 0 ? abs / st.median : 1;
+    const repeat = v.party
+      ? expenses.some(o => o !== v && o.party === v.party && o.total === v.total
+          && Math.abs((Date.parse(o.date) - Date.parse(v.date)) / 86400000) <= 7)
+      : false;
+    const values = {
+      log_ratio_median: Math.log(Math.max(ratio, 0.01)),
+      robust_z: Math.max(-20, Math.min(20, (abs - st.median) / (1.4826 * st.mad))),
+      round_fifty_thousand: abs >= 100000 && abs % 50000 === 0 ? 1 : 0,
+      weekend: [0, 6].includes(dayOf(v.date)) ? 1 : 0,
+      just_under_lakh: abs >= 95000 && abs < 100000 ? 1 : 0,
+      rare_pairing: v.party && (pairCount.get(`${v.party}|${v.ledger}`) || 0) === 1 ? 1 : 0,
+      repeat_amount: repeat ? 1 : 0,
+      credit_in_expense: amount < 0 ? 1 : 0,
+      odd_posting_day: usualDays.get(v.ledger)?.has(dayNum(v.date)) ? 0 : 1,
+      ledger_share: Math.min(1, abs / st.total),
+    };
+    return { voucher: v, values };
+  });
+}
+
+
+// ===== lib/accounting/anomaly.mjs =====
+// Inference for the anomaly scorer. Weights come from train-anomaly.mjs; nothing here needs a key,
+// a network call or a dependency.
+
+let accAnom_cached = null;
+
+async function loadAnomalyModel() {
+  if (!accAnom_cached) accAnom_cached = JSON.parse(await readFile(new URL('./anomaly-weights.json', import.meta.url), 'utf8'));
+  return accAnom_cached;
+}
+
+function scoreRow(values, model) {
+  let z = model.bias;
+  model.features.forEach((f, j) => {
+    const x = (values[f] - model.standardisation.mean[j]) / model.standardisation.sd[j];
+    z += x * model.weights[f];
+  });
+  return 1 / (1 + Math.exp(-z));
+}
+
+
 // ===== lib/accounting/workflows.mjs =====
 // The seven accounting workflows. Each one names the operations it needs, and composes its answer
 // only from what those operations returned. No number is written that did not come back from a call.
@@ -1603,17 +1824,20 @@ const WORKFLOWS = [
     compose(r) {
       const u = r.unusualEntries;
       return {
-        headline: `${u.totals.flagged} of ${u.totals.examined} expense vouchers this year meet at least one review rule.`,
+        headline: `${u.totals.flagged} of ${u.totals.examined} expense vouchers this year score above the review line.`,
         findings: [
           `They total ${accWf_inr(u.totals.value)}.`,
-          ...u.rows.slice(0, 4).map(x => `${x.voucher} on ${x.date}, ${x.ledger}, ${accWf_inr(x.amount)}: ${x.reasons.join('; ')}.`),
+          ...u.rows.slice(0, 4).map(x => `${x.voucher} on ${x.date}, ${x.ledger}, ${accWf_inr(x.amount)} (score ${x.score}): ${x.reasons.join('; ')}.`),
         ],
         table: {
           caption: 'Entries worth a second look, largest first',
-          columns: ['Voucher', 'Date', 'Ledger', 'Amount', 'Why it was flagged'],
-          rows: u.rows.map(x => [x.voucher, x.date, x.ledger, accWf_inr(x.amount), x.reasons.join('; ')]),
+          columns: ['Voucher', 'Date', 'Ledger', 'Amount', 'Score', 'Why it was flagged'],
+          rows: u.rows.map(x => [x.voucher, x.date, x.ledger, accWf_inr(x.amount), String(x.score), x.reasons.join('; ')]),
         },
-        caveats: ['These are review prompts, not findings of wrongdoing. Each rule is stated so the entry can be checked by hand.'],
+        caveats: [
+          `The score comes from a logistic regression over ten features of the vouchers; anything at or above ${u.totals.threshold} is listed, highest first, with the features that pushed it up.`,
+          'These are review prompts, not findings of wrongdoing. Every reason is stated so the entry can be checked by hand.',
+        ],
       };
     },
   },
@@ -1735,8 +1959,6 @@ function matchWorkflow(command) {
 // ===== lib/accounting/run.mjs =====
 // The accounting orchestrator: match the instruction, run the operations it needs, compose one
 // answer from what came back, check every number against that evidence, and write the audit line.
-import { appendFile, mkdir } from 'node:fs/promises';
-import { randomUUID } from 'node:crypto';
 
 const AUDIT_DIR = new URL('./data/', import.meta.url);
 const AUDIT_FILE = new URL('audit.jsonl', AUDIT_DIR);
@@ -1759,14 +1981,49 @@ function accRun_gate(answerText, evidence) {
   return { ok: unsupported.length === 0, numbers: [...new Set(numbers)], unsupported };
 }
 
-async function runCommand(command, emit = () => {}) {
+async function runCommand(command, emit = () => {}, opts = {}) {
   const started = Date.now();
   const ctx = { books: books(), tally: {} };
   const source = await sourceLabel();
   const trace = { command, workflow: null, ops: [], answer: null, accRun_gate: null, source, readOnly: true, ms: 0 };
 
   emit({ type: 'stage', stage: 'match', message: 'reading the instruction against the workflows this build supports' });
-  const workflow = matchWorkflow(command);
+
+  // Two readings of the same instruction: a learned classifier, and the hand-written keyword rules.
+  // The router proposes; the rules are kept as a floor and as the thing it is measured against.
+  const routed = await propose(command);
+  const byRules = matchWorkflow(command);
+  const forced = opts.workflow ? WORKFLOWS.find(w => w.id === opts.workflow) : null;
+  const CONFIDENCE_FLOOR = 0.65;
+  let workflow = null;
+  let decidedBy = 'rules';
+  if (forced) { workflow = forced; decidedBy = 'chosen in the interface'; }
+  else if (routed && routed.label === 'offTopic' && routed.confidence >= CONFIDENCE_FLOOR) {
+    workflow = null; decidedBy = 'learned router: not an accounting instruction';
+  } else if (routed && routed.confidence >= CONFIDENCE_FLOOR) {
+    const fromModel = WORKFLOWS.find(w => w.id === routed.label);
+    if (fromModel) { workflow = fromModel; decidedBy = 'learned router'; }
+  }
+  if (!workflow) { workflow = byRules; decidedBy = byRules ? 'keyword rules (router below confidence floor)' : 'nothing matched'; }
+
+  trace.router = routed ? {
+    proposed: routed.label, title: (WORKFLOWS.find(w => w.id === routed.label) || {}).title || routed.label,
+    confidence: routed.confidence, second: routed.second, secondConfidence: routed.secondConfidence,
+    rulesSaid: byRules ? byRules.id : null, agreed: Boolean(byRules && byRules.id === routed.label),
+    decidedBy, floor: CONFIDENCE_FLOOR, model: routed.model,
+  } : { decidedBy: 'keyword rules (no model loaded)' };
+  if (routed) {
+    trace.ops.push({
+      op: 'router', title: 'Instruction router',
+      args: { instruction: String(command).slice(0, 120) },
+      ms: 0,
+      source: { source: 'model', label: `Learned router · ${routed.model.kind}` },
+      totals: { proposed: routed.label, confidence: routed.confidence, second: routed.second, rules_said: byRules ? byRules.id : null, decided_by: decidedBy },
+      preview: [{ proposed: routed.label, confidence: routed.confidence, rules_said: byRules ? byRules.id : null }],
+      note: `proposed ${routed.label} at ${routed.confidence}; rules said ${byRules ? byRules.id : 'nothing'}; decision: ${decidedBy}`,
+    });
+    emit({ type: 'router', router: trace.router });
+  }
   trace.workflow = workflow ? { id: workflow.id, title: workflow.title } : null;
 
   if (!workflow) {
@@ -1903,10 +2160,6 @@ function catalogue() {
 
 // ===== server.mjs =====
 // Switchboard server: serves the UI and proxies Produck calls (the API key never reaches the browser).
-import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
-import { extname, join, normalize, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 const srv_PORT = Number(process.env.PORT || 8000);
 // fileURLToPath, not .pathname: on Windows .pathname gives /C:/... which join() cannot use
@@ -1951,13 +2204,17 @@ const server = createServer(async (req, res) => {
   if (url.pathname === '/api/accounting/run' && req.method === 'POST') {
     const chunks = [];
     for await (const c of req) chunks.push(c);
-    let command = '';
-    try { command = (JSON.parse(Buffer.concat(chunks).toString() || '{}').command || '').trim(); } catch {}
+    let command = ''; let chosen = null;
+    try {
+      const body = JSON.parse(Buffer.concat(chunks).toString() || '{}');
+      command = (body.command || '').trim();
+      chosen = body.workflow || null;
+    } catch {}
     if (!command) return srv_send(res, 400, { error: 'a command is required' });
     const id = Math.random().toString(36).slice(2, 10);
     const state = { id, events: [], done: false, trace: null, error: null };
     runs.set(id, state);
-    runCommand(command, ev => { state.events.push(ev); if (ev.type === 'done') { state.done = true; state.trace = ev.trace; } })
+    runCommand(command, ev => { state.events.push(ev); if (ev.type === 'done') { state.done = true; state.trace = ev.trace; } }, chosen ? { workflow: chosen } : {})
       .catch(e => { state.error = e.message; state.done = true; state.events.push({ type: 'error', message: e.message }); });
     return srv_send(res, 200, { id });
   }

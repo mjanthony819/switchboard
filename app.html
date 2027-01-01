@@ -225,12 +225,13 @@ td:first-child { color: var(--ink); }
 .findings li:last-child { border-bottom: 1px solid var(--rule); }
 .findings li::before { content: '—'; font-family: var(--mono); color: var(--muted); margin-right: 14px; }
 
-.table-wrap { margin-top: 34px; }
+.table-wrap { margin-top: 34px; overflow-x: auto; max-width: 100%; }
 .table-wrap table { font-size: 12.5px; }
 .table-wrap th { padding-bottom: 9px; }
 .table-wrap td { padding: 9px 12px 9px 0; }
 .table-wrap td { white-space: nowrap; }
-.table-wrap td:nth-child(2) { white-space: normal; }
+.table-wrap td.wrap { white-space: normal; min-width: 190px; }
+.table-wrap th.wrap { min-width: 190px; }
 
 .caveats { list-style: none; margin: 22px 0 0; padding: 0; }
 .caveats li { font-size: 13px; color: var(--muted); border-left: 2px solid var(--rule); padding-left: 12px; margin-bottom: 8px; }
@@ -310,6 +311,7 @@ td:first-child { color: var(--ink); }
         <textarea id="command" rows="2" spellcheck="false" placeholder="Find all clients with overdue payments and summarise their outstanding balances."></textarea>
         <button id="run" class="btn">Run</button>
       </div>
+      <p class="mono hintline" id="override-note"></p>
       <p class="mono hintline" id="runhint">One instruction. The platform picks the operations, runs them, and shows the evidence.</p>
     </section>
 
@@ -395,6 +397,14 @@ function renderWorkflows(list) {
   }
 }
 
+// The router proposes a workflow; picking one in the rail overrides it for the next run.
+let overrideWorkflow = null;
+function setOverride(id) {
+  overrideWorkflow = id || null;
+  const el = $('override-note');
+  if (el) el.textContent = overrideWorkflow ? `workflow fixed to ${overrideWorkflow} for the next run` : '';
+}
+
 function historyAdd(command, workflow) {
   const key = 'sb-history';
   const list = JSON.parse(localStorage.getItem(key) || '[]');
@@ -439,7 +449,8 @@ function timelineResult(ev) {
   li.append(el('div', { class: 'tl-head' },
     el('span', { class: 'tl-op', text: ev.op }),
     el('span', { class: 'tl-ms', text: `${ev.ms} ms` })));
-  li.append(el('span', { class: 'tl-title', text: `${ev.title} · ${ev.rows} row${ev.rows === 1 ? '' : 's'} · ${ev.source.label}` }));
+  const counted = Number.isInteger(ev.rows) ? ` · ${ev.rows} row${ev.rows === 1 ? '' : 's'}` : '';
+  li.append(el('span', { class: 'tl-title', text: `${ev.title}${counted} · ${ev.source.label}` }));
   li.append(el('span', { class: 'tl-args', text: `args ${JSON.stringify(ev.args)}` }));
   if (ev.note) li.append(el('span', { class: 'tl-args', text: ev.note }));
   const details = el('details');
@@ -466,10 +477,11 @@ function renderAnswer(answer, trace) {
     table.replaceChildren();
     const head = el('tr');
     for (const c of answer.table.columns) head.append(el('th', { text: c }));
+    const wraps = new Set(['Client', 'Why it was flagged']);
     table.append(head);
     for (const row of answer.table.rows) {
       const tr = el('tr');
-      for (const cell of row) tr.append(el('td', { text: String(cell) }));
+      answer.table.columns.forEach((c, i) => tr.append(el('td', { class: wraps.has(c) ? 'wrap' : '', text: String(row[i]) })));
       table.append(tr);
     }
   } else {
@@ -534,7 +546,7 @@ async function start() {
   $('empty').hidden = false;
   $('runhint').textContent = 'matching the instruction to a workflow…';
   try {
-    const res = await fetch('/api/accounting/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ command }) });
+    const res = await fetch('/api/accounting/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(overrideWorkflow ? { command, workflow: overrideWorkflow } : { command }) });
     const data = await res.json();
     if (!res.ok || !data.id) throw new Error(data.error || 'could not start');
     const es = new EventSource(`/api/accounting/run/${data.id}/events`);
