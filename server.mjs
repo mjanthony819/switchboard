@@ -1172,6 +1172,18 @@ const requests = {
 // rows plus a labelled source, so the timeline can show exactly what was asked and what came back.
 
 const accOps_inr = n => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(Math.round(n));
+
+// A GSTR-2B file the user imported with import-gstr2b.mjs, if there is one. Absent means the
+// built-in sample extract is used, and the source label says so.
+async function loadImported2b() {
+  try {
+    const { readFile } = await import('node:fs/promises');
+    const raw = JSON.parse(await readFile(new URL('../../data/gstr2b.json', import.meta.url), 'utf8'));
+    return Array.isArray(raw.records) && raw.records.length ? raw : null;
+  } catch {
+    return null;
+  }
+}
 const day = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 const fyOf = (date) => {
   const y = Number(date.slice(0, 4)), m = Number(date.slice(5, 7));
@@ -1222,24 +1234,41 @@ const OPS = {
     title: 'GST reconciliation against GSTR-2B',
     args: { fy: '2026-27' },
     async run({ books, fy }) {
-      const booksPurchases = books.vouchers.filter(v => v.type === 'purchase' && v.fy === fy);
-      const records = books.gstRecords.filter(r => !r.invoiceId || booksPurchases.some(p => p.id === r.invoiceId));
-      const matched = records.filter(r => r.status === 'matched');
-      const mismatched = records.filter(r => r.status === 'tax_mismatch');
-      const notInBooks = records.filter(r => r.status === 'not_in_books');
-      const inBooks = new Set(records.map(r => r.invoiceId).filter(Boolean));
-      const missing = booksPurchases.filter(p => !inBooks.has(p.id));
+      const purchases = books.vouchers.filter(v => v.type === 'purchase' && v.fy === fy);
+      const imported = await loadImported2b();
+      const portal = imported
+        ? imported.records.filter(r => !r.invoiceDate || fyOf(r.invoiceDate) === fy)
+        : books.gstRecords
+            .filter(r => !r.invoiceId || purchases.some(p => p.id === r.invoiceId))
+            .map(r => ({ invoiceNo: r.invoiceNo, gstin: r.gstin, taxable: r.taxable, tax: r.tax, invoiceDate: null }));
+      const source = imported
+        ? { source: 'import', label: `Imported GSTR-2B${imported.meta?.period ? ` · ${imported.meta.period}` : ''}`, detail: `${imported.sourceFile} · ${imported.records.length} invoices` }
+        : { source: 'simulated', label: 'Simulated GSTR-2B extract' };
+
+      const byKey = new Map(purchases.map(p => [matchKey(p.id), p]));
+      const seen = new Set();
+      const rows = [];
+      let matched = 0;
+      for (const r of portal) {
+        const p = byKey.get(matchKey(r.invoiceNo));
+        if (!p) { rows.push({ kind: 'in 2B, not in books', invoice: r.invoiceNo, gstin: r.gstin, booksTax: null, gstPortalTax: r.tax }); continue; }
+        seen.add(p.id);
+        if (Math.abs((p.tax || 0) - r.tax) <= 1) { matched++; continue; }
+        rows.push({ kind: 'tax mismatch', invoice: p.id, gstin: r.gstin || p.partyGstin, booksTax: p.tax, gstPortalTax: r.tax });
+      }
+      const missingRows = purchases.filter(p => !seen.has(p.id)).map(p => ({ kind: 'in books, not in 2B', invoice: p.id, gstin: p.partyGstin, booksTax: p.tax, gstPortalTax: null }));
+      const notInBooks = rows.filter(r => r.kind === 'in 2B, not in books');
+      const mismatched = rows.filter(r => r.kind === 'tax mismatch');
+      const allRows = [...mismatched, ...missingRows, ...notInBooks];
       return {
-        rows: [
-          ...mismatched.map(r => ({ kind: 'tax mismatch', invoice: r.invoiceId, gstin: r.gstin, booksTax: booksPurchases.find(p => p.id === r.invoiceId)?.tax ?? null, gstPortalTax: r.tax })),
-          ...missing.map(p => ({ kind: 'in books, not in 2B', invoice: p.id, gstin: p.partyGstin, booksTax: p.tax, gstPortalTax: null })),
-          ...notInBooks.map(r => ({ kind: 'in 2B, not in books', invoice: r.invoiceNo, gstin: r.gstin, booksTax: null, gstPortalTax: r.tax })),
-        ],
+        source,
+        rows: allRows,
         totals: {
-          purchases: booksPurchases.length, matched: matched.length, mismatched: mismatched.length,
-          attention: mismatched.length + missing.length + notInBooks.length,
-          missingInPortal: missing.length, missingInBooks: notInBooks.length,
-          taxDifference: mismatched.reduce((a, r) => a + Math.abs((booksPurchases.find(p => p.id === r.invoiceId)?.tax ?? 0) - r.tax), 0),
+          purchases: purchases.length, matched, mismatched: mismatched.length,
+          attention: allRows.length,
+          missingInPortal: missingRows.length, missingInBooks: notInBooks.length,
+          taxDifference: mismatched.reduce((a, r) => a + Math.abs((r.booksTax ?? 0) - (r.gstPortalTax ?? 0)), 0),
+          portalSource: source.label,
         },
       };
     },
@@ -1410,7 +1439,8 @@ async function runOperation(id, args, ctx) {
     args: merged,
     rows: result.rows,
     totals: result.totals,
-    source: src,
+    // an operation that reads something other than the books says so itself
+    source: result.source || src,
     ms: Date.now() - started,
   };
 }
@@ -1742,6 +1772,96 @@ function scoreRow(values, model) {
 }
 
 
+// ===== lib/accounting/gstr2b.mjs =====
+// Reads a GSTR-2B file as the GST portal downloads it, and turns it into the rows the
+// reconciliation needs. The portal's shape is nested (docdata.b2b[].inv[].itms[].itm_det); a flat
+// list of invoices is accepted too, so a spreadsheet export can be fed in without reshaping it.
+
+const num = v => {
+  const n = Number(String(v ?? 0).replace(/,/g, ''));
+  return Number.isFinite(n) ? n : 0;
+};
+
+// "01-01-2027", "2027-01-01" and "01/01/2027" all mean the same day
+function normaliseDate(d) {
+  const s = String(d || '').trim();
+  let m = s.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+  m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+  m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m) return s;
+  return null;
+}
+
+const normInvoice = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+function invoiceTax(inv) {
+  let taxable = 0, tax = 0;
+  const items = inv.itms || inv.items || [];
+  for (const it of items) {
+    const det = it.itm_det || it;
+    taxable += num(det.txval ?? det.taxable_value ?? det.taxable);
+    tax += num(det.camt ?? det.cgst) + num(det.samt ?? det.sgst) + num(det.iamt ?? det.igst) + num(det.csamt ?? det.cess);
+  }
+  if (!items.length) {
+    taxable = num(inv.txval ?? inv.taxable ?? inv.taxableValue);
+    tax = num(inv.tax ?? inv.totalTax) || (num(inv.cgst) + num(inv.sgst) + num(inv.igst));
+  }
+  return { taxable, tax };
+}
+
+// Returns { records, meta, warnings } or throws with a readable reason.
+function parseGstr2b(input) {
+  const doc = typeof input === 'string' ? JSON.parse(input) : input;
+  const warnings = [];
+  const records = [];
+  const push = (gstin, inv) => {
+    const invoiceNo = inv.inum || inv.invoiceNo || inv.invoice_number || inv.number;
+    if (!invoiceNo) { warnings.push('an invoice without a number was skipped'); return; }
+    const { taxable, tax } = invoiceTax(inv);
+    records.push({
+      gstin: String(inv.ctin || gstin || '').toUpperCase(),
+      invoiceNo: String(invoiceNo),
+      invoiceDate: normaliseDate(inv.dt || inv.invoiceDate || inv.date),
+      taxable, tax,
+      supplier: inv.trdnm || inv.supplier || null,
+    });
+  };
+
+  const b2b = doc?.data?.docdata?.b2b || doc?.docdata?.b2b || doc?.b2b;
+  if (Array.isArray(b2b)) {
+    for (const supplier of b2b) {
+      const gstin = supplier.ctin || supplier.gstin;
+      for (const inv of supplier.inv || supplier.invoices || []) push(gstin, inv);
+    }
+  } else if (Array.isArray(doc)) {
+    for (const inv of doc) push(inv.gstin || inv.ctin, inv);
+  } else if (Array.isArray(doc?.invoices)) {
+    for (const inv of doc.invoices) push(inv.gstin || inv.ctin, inv);
+  } else {
+    throw new Error('this file does not look like a GSTR-2B download: no b2b invoices found');
+  }
+
+  const gstins = [...new Set(records.map(r => r.gstin).filter(Boolean))];
+  for (const g of gstins) if (g.length !== 15) warnings.push(`GSTIN ${g} is not 15 characters`);
+  return {
+    records,
+    warnings,
+    meta: {
+      gstin: doc.gstin || doc?.data?.gstin || null,
+      period: doc.rtnprd || doc?.data?.rtnprd || doc?.ret_period || null,
+      generatedOn: doc.gendt || doc?.data?.gendt || null,
+      count: records.length,
+      taxTotal: Math.round(records.reduce((a, r) => a + r.tax, 0)),
+      taxableTotal: Math.round(records.reduce((a, r) => a + r.taxable, 0)),
+    },
+  };
+}
+
+const matchKey = normInvoice;
+
+
 // ===== lib/accounting/workflows.mjs =====
 // The seven accounting workflows. Each one names the operations it needs, and composes its answer
 // only from what those operations returned. No number is written that did not come back from a call.
@@ -1751,7 +1871,14 @@ const pct = n => `${n > 0 ? '+' : ''}${n.toFixed(1)}%`;
 // USD figures come only from the live rate fetched in this run: no cached or assumed rate is used.
 function usdOf(fx, amount) {
   const hit = fx?.conversions?.find(c => c.inr === Math.round(amount));
-  return hit ? `${accWf_inr(hit.usd)} USD` : 'not converted';
+  return hit ? `${accWf_inr(hit.usd)} USD` : null;
+}
+
+// The parenthetical only appears when a live conversion exists; otherwise the answer says once,
+// in the FX line, that conversion was unavailable, instead of repeating it on every figure.
+function usdNote(fx, amount) {
+  const v = usdOf(fx, amount);
+  return v ? ` (${v} at the live rate)` : '';
 }
 
 // What the registry said about a counterparty name, or that it did not resolve.
@@ -1794,7 +1921,7 @@ const WORKFLOWS = [
         findings: [
           `${accWf_inr(rec.totals.outstanding)} is outstanding in total, of which ${accWf_inr(rec.totals.overdue)} has passed its due date.`,
           `The oldest unpaid invoice is ${rec.totals.oldestDays} days past due.`,
-          ...top.map(c => `${c.client}: ${accWf_inr(c.outstanding)} outstanding (${usdOf(r.fx, c.outstanding)} at the live rate), oldest ${c.oldestOverdueDays} days overdue, marked ${c.status}; registry: ${registryOf(r.entities, c.client)}.`),
+          ...top.map(c => `${c.client}: ${accWf_inr(c.outstanding)} outstanding${usdNote(r.fx, c.outstanding)}, oldest ${c.oldestOverdueDays} days overdue, marked ${c.status}; registry: ${registryOf(r.entities, c.client)}.`),
           r.entities ? `Every client name was checked against the company registry through the catalogue: ${r.entities.resolved} of ${r.entities.attempted} resolved.` : 'The registry check did not run.',
           ...fxFinding(r.fx),
         ],
@@ -1802,7 +1929,7 @@ const WORKFLOWS = [
           caption: 'Clients with overdue balances, largest first',
           columns: ['Client', 'Invoices overdue', 'Oldest (days)', 'Outstanding', 'Outstanding (USD)', 'Registry'],
           rows: [...cli.rows].filter(x => x.oldestOverdueDays > 0).sort((a, b) => b.outstanding - a.outstanding)
-            .map(x => [x.client, String(x.invoices), String(x.oldestOverdueDays), accWf_inr(x.outstanding), usdOf(r.fx, x.outstanding), registryOf(r.entities, x.client)]),
+            .map(x => [x.client, String(x.invoices), String(x.oldestOverdueDays), accWf_inr(x.outstanding), usdOf(r.fx, x.outstanding) || 'not converted', registryOf(r.entities, x.client)]),
         },
         caveats: [
           'Balances are as of the books\' as-of date; receipts after that date are not reflected.',
@@ -1920,14 +2047,14 @@ const WORKFLOWS = [
       return {
         headline: `Revenue is ${accWf_inr(last.aprToDec)} for April to December of ${last.fy}, ${pct(last.growth)} on the same months last year.`,
         findings: [
-          ...y.rows.map(x => `${x.fy}: ${accWf_inr(x.revenue)} invoiced over ${x.months} months (${usdOf(r.fx, x.revenue)} at the live rate)${x.growth === null ? '' : `, ${pct(x.growth)} April to December`}.`),
+          ...y.rows.map(x => `${x.fy}: ${accWf_inr(x.revenue)} invoiced over ${x.months} months${usdNote(r.fx, x.revenue)}${x.growth === null ? '' : `, ${pct(x.growth)} April to December`}.`),
           `${prev.fy} closed at ${accWf_inr(prev.revenue)} for the full year.`,
           ...fxFinding(r.fx),
         ],
         table: {
           caption: 'Revenue by financial year',
           columns: ['Year', 'Months', 'Revenue', 'Revenue (USD)', 'April to December', 'Growth'],
-          rows: y.rows.map(x => [x.fy, String(x.months), accWf_inr(x.revenue), usdOf(r.fx, x.revenue), accWf_inr(x.aprToDec), x.growth === null ? '—' : pct(x.growth)]),
+          rows: y.rows.map(x => [x.fy, String(x.months), accWf_inr(x.revenue), usdOf(r.fx, x.revenue) || 'not converted', accWf_inr(x.aprToDec), x.growth === null ? '—' : pct(x.growth)]),
         },
         caveats: ['The current year is part-year, so growth compares April to December in each year.'],
       };
@@ -1949,7 +2076,7 @@ const WORKFLOWS = [
         headline: `${c.totals.clients} clients billed ${accWf_inr(c.totals.billed)} with ${accWf_inr(c.totals.outstanding)} still outstanding.`,
         findings: [
           escalate.length ? `${escalate.length} client${escalate.length === 1 ? '' : 's'} need escalation: ${escalate.map(x => x.client).join(', ')}.` : 'No client is past 90 days overdue.',
-          ...c.rows.slice(0, 4).map(x => `${x.client}: billed ${accWf_inr(x.billed)}, received ${accWf_inr(x.received)}, outstanding ${accWf_inr(x.outstanding)} (${usdOf(r.fx, x.outstanding)}), oldest ${x.oldestOverdueDays} days; registry: ${registryOf(r.entities, x.client)}.`),
+          ...c.rows.slice(0, 4).map(x => `${x.client}: billed ${accWf_inr(x.billed)}, received ${accWf_inr(x.received)}, outstanding ${accWf_inr(x.outstanding)}${usdNote(r.fx, x.outstanding)}, oldest ${x.oldestOverdueDays} days; registry: ${registryOf(r.entities, x.client)}.`),
           r.entities ? `Registry check on every client name: ${r.entities.resolved} of ${r.entities.attempted} resolved through the catalogue.` : 'The registry check did not run.',
           ...fxFinding(r.fx),
         ],
