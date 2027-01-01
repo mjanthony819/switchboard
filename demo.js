@@ -806,6 +806,162 @@ const OPS = {
     },
   },
 
+  gstReport: {
+    title: 'GST reporting',
+    args: { fy: '2026-27' },
+    async run({ books, fy }) {
+      const inFy = books.vouchers.filter(v => v.fy === fy);
+      const months = new Map();
+      const bucket = (m) => {
+        const cur = months.get(m) || {
+          month: m, outwardTaxable: 0, outputTax: 0, igst: 0, cgst: 0, sgst: 0,
+          inwardTaxable: 0, inputTax: 0, invoices: 0, purchases: 0,
+        };
+        months.set(m, cur);
+        return cur;
+      };
+      for (const v of inFy) {
+        const m = v.date.slice(0, 7);
+        if (v.type === 'sales') {
+          const b = bucket(m);
+          b.outwardTaxable += v.taxable; b.outputTax += v.tax; b.invoices++;
+          const split = v.taxSplit || {};
+          b.igst += split.igst || 0; b.cgst += split.cgst || 0; b.sgst += split.sgst || 0;
+        }
+        if (v.type === 'purchase') {
+          const b = bucket(m);
+          b.inwardTaxable += v.taxable; b.inputTax += v.tax; b.purchases++;
+        }
+      }
+      const rows = [...months.values()].sort((a, b) => a.month.localeCompare(b.month))
+        .map(b => ({ ...b, netPayable: Math.round(b.outputTax - b.inputTax) }));
+      const totals = {
+        outwardTaxable: rows.reduce((a, r) => a + r.outwardTaxable, 0),
+        outputTax: rows.reduce((a, r) => a + r.outputTax, 0),
+        inputTax: rows.reduce((a, r) => a + r.inputTax, 0),
+        netPayable: rows.reduce((a, r) => a + r.netPayable, 0),
+        // rounded here, not at display time: the gate compares the figure shown with the figure held
+        igst: Math.round(rows.reduce((a, r) => a + r.igst, 0)),
+        cgst: Math.round(rows.reduce((a, r) => a + r.cgst, 0)),
+        sgst: Math.round(rows.reduce((a, r) => a + r.sgst, 0)),
+        months: rows.length,
+        invoices: rows.reduce((a, r) => a + r.invoices, 0),
+        purchases: rows.reduce((a, r) => a + r.purchases, 0),
+      };
+      // the split must add up to the output tax, or the report is wrong and should say so
+      const splitSum = Math.round(totals.igst + totals.cgst + totals.sgst);
+      return {
+        rows,
+        totals: { ...totals, splitCheck: Math.abs(splitSum - Math.round(totals.outputTax)) <= 2 },
+        caveats: [
+          'This is a books-side summary in the shape of GSTR-1 and GSTR-3B, computed from the sales and purchase vouchers. It is not a filed return and nothing here is submitted anywhere.',
+        ],
+      };
+    },
+  },
+
+  auditObservations: {
+    title: 'Audit observations',
+    args: { fy: '2026-27' },
+    async run({ books, fy, prior = {} }) {
+      const unusual = prior.unusualEntries;
+      const duplicates = prior.duplicates;
+      const inFy = books.vouchers.filter(v => v.fy === fy);
+      const observations = [];
+      const push = (o) => observations.push({ id: `OBS-${observations.length + 1}`, ...o });
+      const flagged = unusual?.rows || [];
+      if (flagged.length) {
+        const value = flagged.reduce((a, r) => a + r.amount, 0);
+        push({
+          severity: 'medium',
+          area: 'Expense postings',
+          finding: `${flagged.length} expense vouchers score above the review line, totalling ${accOps_inr(value)}.`,
+          evidence: flagged.slice(0, 3).map(r => `${r.voucher} on ${r.date}: ${r.ledger}, ${accOps_inr(r.amount)} (${r.reasons.join('; ')})`).join(' | '),
+          vouchers: flagged.slice(0, 3).map(r => r.voucher),
+          nextStep: 'Pull the vouchers and the approval behind them before accepting the postings.',
+        });
+      }
+      const pairs = duplicates?.rows || [];
+      if (pairs.length) {
+        push({
+          severity: 'high',
+          area: 'Duplicate postings',
+          finding: `${pairs.length} pairs look like the same invoice posted twice, worth ${accOps_inr(pairs.reduce((a, r) => a + r.amount, 0))}.`,
+          evidence: pairs.slice(0, 3).map(r => `${r.party} ${accOps_inr(r.amount)}, ${r.vouchers}, ${r.gapDays} days apart`).join(' | '),
+          vouchers: pairs.slice(0, 3).flatMap(r => r.vouchers.split(' / ')),
+          nextStep: 'Confirm with the billing copies; a genuine second sale of the same value looks identical.',
+        });
+      }
+      // round-sum sales invoices above a lakh: a common shape for a plug or an estimate
+      const roundSales = inFy.filter(v => v.type === 'sales' && v.total >= 100000 && v.total % 100000 === 0);
+      if (roundSales.length) {
+        push({
+          severity: 'low',
+          area: 'Revenue recognition',
+          finding: `${roundSales.length} sales invoices are exact round lakhs above 1,00,000.`,
+          evidence: roundSales.slice(0, 3).map(v => `${v.id} on ${v.date}: ${accOps_inr(v.total)}`).join(' | '),
+          vouchers: roundSales.slice(0, 3).map(v => v.id),
+          nextStep: 'Check the underlying order and dispatch documents for these invoices.',
+        });
+      }
+      // purchases in the last week of the year: cut-off risk
+      const fyEnd = inFy.length ? inFy.map(v => v.date).sort().slice(-1)[0] : null;
+      const cutOff = fyEnd ? inFy.filter(v => v.type === 'purchase' && v.date >= fyEnd.slice(0, 4) + '-12-25') : [];
+      if (cutOff.length) {
+        push({
+          severity: 'medium',
+          area: 'Cut-off',
+          finding: `${cutOff.length} purchase vouchers are dated in the last week of the books, worth ${accOps_inr(cutOff.reduce((a, v) => a + v.total, 0))}.`,
+          evidence: cutOff.slice(0, 3).map(v => `${v.id} on ${v.date}: ${accOps_inr(v.total)}`).join(' | '),
+          vouchers: cutOff.slice(0, 3).map(v => v.id),
+          nextStep: 'Check the goods receipt dates: a purchase billed before year end but received after it belongs to the next period.',
+        });
+      }
+      // debtors past their credit period, aged into buckets
+      const asOf = '2027-01-01';
+      const openSales = inFy.filter(v => v.type === 'sales' && (v.outstanding || 0) > 0);
+      const aged = openSales.map(v => ({ id: v.id, party: v.party, due: v.dueDate, days: Math.max(0, day(v.dueDate, asOf)), amount: v.outstanding }));
+      const over90 = aged.filter(a => a.days > 90);
+      if (over90.length) {
+        push({
+          severity: 'medium',
+          area: 'Receivables ageing',
+          finding: `${over90.length} invoices worth ${accOps_inr(over90.reduce((a, r) => a + r.amount, 0))} are more than 90 days past their due date.`,
+          evidence: over90.slice(0, 3).map(r => `${r.id} (${r.party}) due ${r.due}, ${r.days} days old, ${accOps_inr(r.amount)}`).join(' | '),
+          vouchers: over90.slice(0, 3).map(r => r.id),
+          nextStep: 'Confirm the balance with the client and check whether a provision is needed.',
+        });
+      }
+      // GST charged at something other than the rate the invoice implies
+      const offRate = inFy.filter(v => (v.type === 'sales' || v.type === 'purchase') && v.taxable > 0)
+        .map(v => ({ ...v, implied: Number(((v.tax / v.taxable) * 100).toFixed(2)) }))
+        .filter(v => Math.abs(v.implied - 18) > 0.5);
+      if (offRate.length) {
+        push({
+          severity: 'medium',
+          area: 'GST rate',
+          finding: `${offRate.length} vouchers carry tax at a rate other than 18%.`,
+          evidence: offRate.slice(0, 3).map(v => `${v.id}: tax ${accOps_inr(v.tax)} on ${accOps_inr(v.taxable)}, ${v.implied}%`).join(' | '),
+          vouchers: offRate.slice(0, 3).map(v => v.id),
+          nextStep: 'Check the HSN or SAC on each line: a mixed-rate invoice is fine, a wrong rate is not.',
+        });
+      }
+      return {
+        rows: observations,
+        totals: {
+          observations: observations.length,
+          high: observations.filter(o => o.severity === 'high').length,
+          medium: observations.filter(o => o.severity === 'medium').length,
+          low: observations.filter(o => o.severity === 'low').length,
+          vouchersCited: [...new Set(observations.flatMap(o => o.vouchers))].length,
+        },
+        caveats: [
+          'Each observation states the evidence it rests on and the step that would settle it. None of them asserts fraud or misstatement.',
+        ],
+      };
+    },
+  },
+
   profitAndLoss: {
     title: 'Profit and loss',
     args: { fy: '2026-27' },
@@ -1121,7 +1277,7 @@ const WORKFLOWS = [
     title: 'GST reconciliation',
     command: 'Identify discrepancies between purchase invoices and GST records.',
     keywords: ['gst', 'gstr', '2b', 'reconcil', 'tax discrepancy', 'input credit', 'itc', 'discrepanc', 'purchase invoice'],
-    ops: ['gstReconciliation'],
+    ops: ['gstReconciliation', 'gstReport'],
     compose(r) {
       const g = r.gstReconciliation;
       return {
@@ -1131,13 +1287,20 @@ const WORKFLOWS = [
           `${g.totals.missingInPortal} purchase invoice in the books is not in GSTR-2B.`,
           `${g.totals.missingInBooks} entry in GSTR-2B has no purchase invoice in the books.`,
           `The tax difference on mismatched invoices is ${accWf_inr(g.totals.taxDifference)}.`,
+          ...(r.gstReport ? [
+            `Books-side return for the year: outward taxable ${accWf_inr(r.gstReport.totals.outwardTaxable)}, output tax ${accWf_inr(r.gstReport.totals.outputTax)} against input credit ${accWf_inr(r.gstReport.totals.inputTax)}, leaving ${accWf_inr(r.gstReport.totals.netPayable)} payable across ${r.gstReport.totals.months} months.`,
+            `Output tax splits ${accWf_inr(r.gstReport.totals.igst)} IGST, ${accWf_inr(r.gstReport.totals.cgst)} CGST and ${accWf_inr(r.gstReport.totals.sgst)} SGST; the split ${r.gstReport.totals.splitCheck ? 'adds up to the total' : 'does not add up, so treat it as suspect'}.`,
+          ] : []),
         ],
         table: {
           caption: 'Reconciliation exceptions',
           columns: ['Type', 'Invoice', 'GSTIN', 'Books tax', 'Portal tax'],
           rows: g.rows.map(x => [x.kind, x.invoice, x.gstin, x.booksTax === null ? 'not in books' : accWf_inr(x.booksTax), x.gstPortalTax === null ? 'not in 2B' : accWf_inr(x.gstPortalTax)]),
         },
-        caveats: ['Portal figures are the simulated GSTR-2B extract; a live run would read the filed return.'],
+        caveats: [
+          'Portal figures are the simulated GSTR-2B extract; a live run would read the filed return.',
+          ...(r.gstReport ? r.gstReport.caveats : []),
+        ],
       };
     },
   },
@@ -1222,7 +1385,7 @@ const WORKFLOWS = [
     title: 'Unusual ledger entries',
     command: 'Identify unusual ledger entries that might require an audit.',
     keywords: ['unusual', 'anomal', 'audit', 'suspicious', 'large transaction', 'flag'],
-    ops: ['unusualEntries'],
+    ops: ['unusualEntries', 'auditObservations'],
     compose(r) {
       const u = r.unusualEntries;
       return {
@@ -1230,6 +1393,10 @@ const WORKFLOWS = [
         findings: [
           `They total ${accWf_inr(u.totals.value)}.`,
           ...u.rows.slice(0, 4).map(x => `${x.voucher} on ${x.date}, ${x.ledger}, ${accWf_inr(x.amount)} (score ${x.score}): ${x.reasons.join('; ')}.`),
+          ...(r.auditObservations ? [
+            `${r.auditObservations.totals.observations} written observations: ${r.auditObservations.totals.high} high, ${r.auditObservations.totals.medium} medium, ${r.auditObservations.totals.low} low, citing ${r.auditObservations.totals.vouchersCited} vouchers.`,
+            ...r.auditObservations.rows.map(o => `${o.id} (${o.severity}, ${o.area}): ${o.finding} Next step: ${o.nextStep}`),
+          ] : []),
         ],
         table: {
           caption: 'Entries worth a second look, largest first',
@@ -1524,7 +1691,9 @@ async function runCommand(command, emit = () => {}, opts = {}) {
   const results = {};
   for (const opId of workflow.ops) {
     emit({ type: 'op-start', op: opId });
-    const result = await runOperation(opId, {}, ctx);
+    // a later operation may need what an earlier one found (audit observations read the flagged
+    // entries and the duplicate pairs), so the results so far travel with the call
+    const result = await runOperation(opId, {}, { ...ctx, prior: results });
     results[opId] = result;
     trace.ops.push({
       op: result.op, title: result.title, args: result.args, ms: result.ms,
