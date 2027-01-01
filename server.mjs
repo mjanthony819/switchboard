@@ -1337,7 +1337,7 @@ function parseVouchers(xml, { ledgerGroups = new Map() } = {}) {
     const rawType = unescapeXml(tidy(pick(block, 'VOUCHERTYPENAME')[0] || ''));
     const type = VOUCHER_TYPE[rawType.toLowerCase()] || null;
     if (!date) { warnings.push(`voucher skipped: unreadable date "${pick(block, 'DATE')[0] || ''}"`); continue; }
-    if (!type) { warnings.push(`voucher type "${rawType}" is not one of the eight workflows this build reads`); continue; }
+    if (!type) { warnings.push(`voucher type "${rawType}" is not one of the nine workflows this build reads`); continue; }
     const party = unescapeXml(tidy(pick(block, 'PARTYLEDGERNAME')[0] || '')) || null;
     const amount = Math.abs(accTally_num(pick(block, 'AMOUNT')[0]));
     const led = entries(block);
@@ -1408,12 +1408,15 @@ function toBooks(vouchers, { company = null, warnings = [], ledgerIndex = new Ma
     .filter(v => v.type === 'purchase')
     .map(v => ({ invoiceNo: v.id, gstin: v.partyGstin, taxable: v.taxable, tax: v.tax, invoiceId: v.id, invoiceDate: v.date }));
   const dates = vouchers.map(v => v.date).sort();
+  const ledgerGroupsOut = [...ledgerIndex.entries()]
+    .filter(([, v]) => v && typeof v === 'object' && v.parent)
+    .map(([, v]) => ({ ledger: v.name, group: v.parent }));
   const openingBalances = [...ledgerIndex.entries()]
     .filter(([, v]) => v && typeof v === 'object' && v.opening !== null && v.opening !== undefined && v.opening !== 0)
     .map(([ledger, v]) => ({ ledger: v.name || ledger, amount: v.opening }));
   return {
     company: company || { name: null, gstin: null, state: null, fy: dates.length ? accTally_fyOf(dates[dates.length - 1]) : null },
-    clients, vendors, expenseLedgers, vouchers, gstRecords, openingBalances,
+    clients, vendors, expenseLedgers, vouchers, gstRecords, openingBalances, ledgerGroups: ledgerGroupsOut,
     meta: {
       source: 'tally',
       label: 'TallyPrime',
@@ -1674,6 +1677,150 @@ const OPS = {
     },
   },
 
+  profitAndLoss: {
+    title: 'Profit and loss',
+    args: { fy: '2026-27' },
+    async run({ books, fy }) {
+      const inFy = books.vouchers.filter(v => v.fy === fy);
+      const income = new Map(), spend = new Map();
+      const bump = (map, key, amount, group) => {
+        const cur = map.get(key) || { ledger: key, group: group || null, amount: 0 };
+        cur.amount += amount;
+        map.set(key, cur);
+      };
+      for (const v of inFy) {
+        if (v.type === 'sales') bump(income, v.ledger || 'Sales', v.taxable, 'Sales Accounts');
+        if (v.type === 'creditNote') bump(income, v.ledger || 'Sales returns', -v.taxable, 'Sales Accounts');
+        if (v.type === 'purchase') bump(spend, v.ledger || 'Purchases', v.taxable, 'Purchase Accounts');
+        if (v.type === 'debitNote') bump(spend, v.ledger || 'Purchase returns', -v.taxable, 'Purchase Accounts');
+        if (v.type === 'expense') bump(spend, v.ledger || 'Expenses', v.total, v.group || 'Indirect Expenses');
+      }
+      const incomeRows = [...income.values()].sort((a, b) => b.amount - a.amount);
+      const spendRows = [...spend.values()].sort((a, b) => b.amount - a.amount);
+      const revenue = incomeRows.reduce((a, r) => a + r.amount, 0);
+      const purchases = spendRows.filter(r => /purchase/i.test(r.group || '')).reduce((a, r) => a + r.amount, 0);
+      const expenses = spendRows.filter(r => !/purchase/i.test(r.group || '')).reduce((a, r) => a + r.amount, 0);
+      const grossProfit = revenue - purchases;
+      const netProfit = grossProfit - expenses;
+      // quarter by quarter, because a year-end total hides the shape of the year
+      const quarters = ['Q1', 'Q2', 'Q3', 'Q4'].map((q, i) => {
+        const months = [4 + i * 3, 5 + i * 3, 6 + i * 3].map(m => (m > 12 ? m - 12 : m));
+        const inQ = inFy.filter(v => months.includes(Number(v.date.slice(5, 7))));
+        const rev = inQ.filter(v => v.type === 'sales').reduce((a, v) => a + v.taxable, 0)
+          - inQ.filter(v => v.type === 'creditNote').reduce((a, v) => a + v.taxable, 0);
+        const exp = inQ.filter(v => v.type === 'purchase').reduce((a, v) => a + v.taxable, 0)
+          + inQ.filter(v => v.type === 'expense').reduce((a, v) => a + v.total, 0);
+        return { quarter: q, revenue: rev, expenses: exp, profit: rev - exp };
+      });
+      return {
+        rows: [
+          ...incomeRows.map(r => ({ ...r, side: 'income' })),
+          ...spendRows.map(r => ({ ...r, side: 'expense' })),
+        ],
+        totals: {
+          revenue, purchases, grossProfit, expenses, netProfit,
+          margin: revenue ? Number(((netProfit / revenue) * 100).toFixed(1)) : 0,
+          incomeLedgers: incomeRows.length, expenseLedgers: spendRows.length,
+        },
+        quarters,
+      };
+    },
+  },
+
+  balanceSheet: {
+    title: 'Balance sheet',
+    args: { fy: '2026-27' },
+    async run({ books, fy }) {
+      const inFy = books.vouchers.filter(v => v.fy === fy);
+      // Which side a ledger sits on comes from its Tally group when the ledger master was read.
+      const groups = new Map((books.ledgerGroups || []).map(g => [String(g.ledger).toLowerCase(), g.group]));
+      const ASSET = /bank|cash|debtor|asset|stock|inventor|advance|deposit|loan \(asset\)/i;
+      const LIABILITY = /capital|creditor|liabilit|duties|tax|provision|loan|reserve|equity/i;
+      const byLedger = new Map();
+      const add = (ledger, dr, cr, group) => {
+        const cur = byLedger.get(ledger) || { ledger, group: group || null, debit: 0, credit: 0 };
+        cur.debit += dr; cur.credit += cr;
+        byLedger.set(ledger, cur);
+      };
+      const withEntries = inFy.some(v => Array.isArray(v.entries) && v.entries.length);
+      if (withEntries) {
+        for (const o of books.openingBalances || []) {
+          if (o.amount < 0) add(o.ledger, Math.abs(o.amount), 0, groups.get(String(o.ledger).toLowerCase()));
+          else add(o.ledger, 0, Math.abs(o.amount), groups.get(String(o.ledger).toLowerCase()));
+        }
+        for (const v of inFy) {
+          if (!Array.isArray(v.entries)) continue;
+          for (const e of v.entries) if (e.ledger) add(e.ledger, e.debit || 0, e.credit || 0, groups.get(String(e.ledger).toLowerCase()));
+        }
+      } else {
+        // The sample book carries no capital, loan or fixed-asset ledgers, so this statement is what
+        // those books can actually support, and the caveat says so.
+        const outstanding = inFy.filter(v => v.type === 'sales').reduce((a, v) => a + (v.outstanding || 0), 0);
+        const purchases = inFy.filter(v => v.type === 'purchase');
+        const receipts = inFy.filter(v => v.type === 'receipt').reduce((a, v) => a + v.total, 0);
+        const outputTax = inFy.filter(v => v.type === 'sales').reduce((a, v) => a + v.tax, 0);
+        const inputTax = purchases.reduce((a, v) => a + v.tax, 0);
+        add('Sundry Debtors', outstanding, 0, 'Current Assets');
+        add('Bank - Current', receipts, 0, 'Bank Accounts');
+        add('Sundry Creditors', 0, purchases.reduce((a, v) => a + v.total, 0) - receipts, 'Current Liabilities');
+        const gst = outputTax - inputTax;
+        if (gst >= 0) add('GST payable', 0, gst, 'Duties & Taxes'); else add('GST credit receivable', -gst, 0, 'Current Assets');
+      }
+      const rows = [...byLedger.values()].map(r => {
+        const balance = r.debit - r.credit;
+        const group = r.group || '';
+        const side = ASSET.test(group) ? 'asset' : LIABILITY.test(group) ? 'liability' : (balance >= 0 ? 'asset' : 'liability');
+        return { ...r, balance, side, group: group || null };
+      }).filter(r => Math.abs(r.balance) >= 1);
+      const assets = rows.filter(r => r.side === 'asset');
+      const liabilities = rows.filter(r => r.side === 'liability');
+      return {
+        rows: [...assets, ...liabilities],
+        totals: {
+          assets: assets.reduce((a, r) => a + Math.abs(r.balance), 0),
+          liabilities: liabilities.reduce((a, r) => a + Math.abs(r.balance), 0),
+          ledgers: rows.length,
+          complete: withEntries,
+        },
+        caveats: withEntries ? [] : ['This sample book has no capital, loan or fixed-asset ledgers, so the statement shows only debtors, creditors, bank and GST. It is not a complete balance sheet.'],
+      };
+    },
+  },
+
+  transactionSummary: {
+    title: 'Transaction summary',
+    args: { from: '2026-10-01', to: '2026-12-31' },
+    async run({ books, from, to }) {
+      const rows = books.vouchers.filter(v => inRange(v, from, to));
+      const byType = new Map(), byMonth = new Map(), byParty = new Map();
+      for (const v of rows) {
+        const t = byType.get(v.type) || { type: v.type, count: 0, value: 0 };
+        t.count++; t.value += v.total; byType.set(v.type, t);
+        const m = byMonth.get(v.date.slice(0, 7)) || { month: v.date.slice(0, 7), count: 0, value: 0 };
+        m.count++; m.value += v.total; byMonth.set(v.date.slice(0, 7), m);
+        if (v.party) {
+          const p = byParty.get(v.party) || { party: v.party, count: 0, value: 0 };
+          p.count++; p.value += v.total; byParty.set(v.party, p);
+        }
+      }
+      const types = [...byType.values()].sort((a, b) => b.value - a.value);
+      const months = [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month));
+      const parties = [...byParty.values()].sort((a, b) => b.value - a.value);
+      return {
+        rows: months.map(m => ({ month: m.month, vouchers: m.count, value: m.value })),
+        totals: {
+          vouchers: rows.length,
+          value: rows.reduce((a, v) => a + v.total, 0),
+          types: types.length, parties: parties.length,
+          from, to,
+          busiestMonth: months.length ? months.slice().sort((a, b) => b.count - a.count)[0].month : null,
+        },
+        byType: types,
+        topParties: parties.slice(0, 5),
+      };
+    },
+  },
+
   trialBalance: {
     title: 'Trial balance',
     args: { fy: '2026-27' },
@@ -1742,7 +1889,15 @@ async function runOperation(id, args, ctx) {
   const merged = { ...op.args, ...(args || {}) };
   const result = await op.run({ books: ctx.books, tally: ctx.tally, ...merged });
   const src = ctx.source || await sourceLabel(ctx.tally);
+  // any other field the operation returned (quarters, byType, caveats) travels with it, so a
+  // workflow can compose from it without the operation being re-run
+  const extra = {};
+  for (const [k, v] of Object.entries(result)) {
+    if (k === 'rows' || k === 'totals' || k === 'source') continue;
+    extra[k] = v;
+  }
   return {
+    ...extra,
     op: id,
     title: op.title,
     args: merged,
@@ -2297,19 +2452,54 @@ const WORKFLOWS = [
     title: 'Expense summary',
     command: 'Generate an expense summary for the last quarter.',
     keywords: ['expense', 'spend', 'cost', 'quarter', 'summary of expenses'],
-    ops: ['expenseSummary'],
+    ops: ['expenseSummary', 'transactionSummary'],
     compose(r) {
       const e = r.expenseSummary;
       const top = e.rows.slice(0, 3);
       return {
         headline: `${accWf_inr(e.totals.total)} of expenses across ${e.totals.ledgers} ledgers from ${e.totals.from} to ${e.totals.to}.`,
-        findings: top.map(x => `${x.ledger} (${x.group}): ${accWf_inr(x.amount)} over ${x.count} vouchers.`),
+        findings: [
+          ...top.map(x => `${x.ledger} (${x.group}): ${accWf_inr(x.amount)} over ${x.count} vouchers.`),
+          ...(r.transactionSummary ? [
+            `${r.transactionSummary.totals.vouchers} vouchers worth ${accWf_inr(r.transactionSummary.totals.value)} were posted in the same window; ${r.transactionSummary.totals.busiestMonth} was the busiest month.`,
+            `By type: ${r.transactionSummary.byType.map(t => `${t.type} ${t.count}`).join(', ')}.`,
+          ] : []),
+        ],
         table: {
           caption: 'Expenses by ledger',
           columns: ['Ledger', 'Group', 'Vouchers', 'Amount'],
           rows: e.rows.map(x => [x.ledger, x.group, String(x.count), accWf_inr(x.amount)]),
         },
         caveats: [],
+      };
+    },
+  },
+  {
+    id: 'pnl',
+    title: 'Profit and loss',
+    command: 'Show the profit and loss for this financial year, with the balance sheet.',
+    keywords: ['profit', 'loss', 'p&l', 'p and l', 'pnl', 'bottom line', 'balance sheet', 'margin'],
+    ops: ['profitAndLoss', 'balanceSheet'],
+    compose(r) {
+      const p = r.profitAndLoss, b = r.balanceSheet;
+      const q = p.quarters.filter(x => x.revenue || x.expenses);
+      return {
+        headline: `Net profit of ${accWf_inr(p.totals.netProfit)} on ${accWf_inr(p.totals.revenue)} of revenue, a ${p.totals.margin}% margin.`,
+        findings: [
+          `Revenue ${accWf_inr(p.totals.revenue)}, purchases ${accWf_inr(p.totals.purchases)}, other expenses ${accWf_inr(p.totals.expenses)}.`,
+          `Gross profit ${accWf_inr(p.totals.grossProfit)}, less expenses, leaves ${accWf_inr(p.totals.netProfit)}.`,
+          ...q.map(x => `${x.quarter}: revenue ${accWf_inr(x.revenue)}, expenses ${accWf_inr(x.expenses)}, profit ${accWf_inr(x.profit)}.`),
+          b ? `Balance sheet: ${accWf_inr(b.totals.assets)} of assets against ${accWf_inr(b.totals.liabilities)} of liabilities across ${b.totals.ledgers} ledgers.` : 'The balance sheet did not run.',
+        ],
+        table: {
+          caption: 'Profit and loss by ledger',
+          columns: ['Side', 'Ledger', 'Group', 'Amount'],
+          rows: p.rows.map(x => [x.side === 'income' ? 'Income' : 'Expense', x.ledger, x.group || '', accWf_inr(x.amount)]),
+        },
+        caveats: [
+          ...(b ? b.caveats : []),
+          'Figures come from the books in this run; the source line above says whether those books are a live TallyPrime connection or the simulated sample.',
+        ],
       };
     },
   },
@@ -2658,7 +2848,15 @@ async function runCommand(command, emit = () => {}, opts = {}) {
         name: r.name, lei: r.lei, status: r.status, error: r.error, provider: r.provider, route: r.route,
       };
     }
-    return { op: r.op, args: r.args, totals: r.totals, rows: Array.isArray(r.rows) ? r.rows.slice(0, 60) : r.rows };
+    // everything the operation returned is evidence: totals, rows and any breakdown it carried
+    // (quarters, byType, topParties), so a figure quoted from a breakdown is still checkable
+    const { op, args, title, ms, source, ...rest } = r;
+    return {
+      op, args,
+      totals: rest.totals,
+      rows: Array.isArray(rest.rows) ? rest.rows.slice(0, 60) : rest.rows,
+      breakdown: Object.fromEntries(Object.entries(rest).filter(([k]) => k !== 'totals' && k !== 'rows')),
+    };
   }).filter(Boolean);
   const text = [answer.headline, ...answer.findings, ...(answer.table ? answer.table.rows.flat() : [])].join(' ');
   trace.answer = answer;

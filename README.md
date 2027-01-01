@@ -37,18 +37,18 @@ The key stays on the server: the page calls this server, and the server calls Pr
 
 ## Two models, and what they are worth
 
-**The instruction router.** A multinomial naive Bayes classifier reads the instruction and proposes one of the eight workflows. It is trained on generated phrasings by `lib/accounting/train-router.mjs`, which writes `lib/accounting/router-weights.json`; inference is `lib/accounting/router.mjs`, plain JavaScript with no dependency, no key and no network. Retrain with `node lib/accounting/train-router.mjs` and the same weights come back, because the corpus and the split are seeded.
+**The instruction router.** A multinomial naive Bayes classifier reads the instruction and proposes one of the nine workflows. It is trained on generated phrasings by `lib/accounting/train-router.mjs`, which writes `lib/accounting/router-weights.json`; inference is `lib/accounting/router.mjs`, plain JavaScript with no dependency, no key and no network. Retrain with `node lib/accounting/train-router.mjs` and the same weights come back, because the corpus and the split are seeded.
 
 It is measured on two held-out sets, because a test set drawn from the same templates as training tells you nothing:
 
 | Held-out set | Rows | Router | Keyword baseline | Majority baseline |
 | --- | --- | --- | --- | --- |
-| Unseen templates (base phrasings never trained on) | 144 | 79.9% | 33.3% | 11.1% |
-| Hand-written messy phrasings ("who owes me", "2b doesnt tally") | 33 | 90.9% | 48.5% | 15.2% |
+| Unseen templates (base phrasings never trained on) | 160 | 83.8% | 30.0% | 10.0% |
+| Hand-written messy phrasings ("who owes me", "2b doesnt tally") | 38 | 92.1% | 42.1% | 13.2% |
 
 Both sets are synthetic or hand-written, not a sample of real instructions, so these are estimates and not field accuracy. The numbers come from the weights file itself, so they can be regenerated rather than taken on trust.
 
-The classifier has a ninth class, "not an accounting instruction", so it can decline instead of forcing every sentence into a workflow. Below 0.65 confidence the hand-written keyword rules decide, and if they match nothing the run says so and reads no data. The router only chooses the workflow; argument binding and every operation call stay deterministic. Its choice, confidence, what the rules said, and which of them decided are shown in the execution timeline, and picking a workflow in the left column overrides it for that run.
+The classifier has a tenth class, "not an accounting instruction", so it can decline instead of forcing every sentence into a workflow. Below 0.65 confidence the hand-written keyword rules decide, and if they match nothing the run says so and reads no data. The router only chooses the workflow; argument binding and every operation call stay deterministic. Its choice, confidence, what the rules said, and which of them decided are shown in the execution timeline, and picking a workflow in the left column overrides it for that run.
 
 **The anomaly scorer.** The unusual-entries workflow scores every expense voucher with a logistic regression over ten features computed from the vouchers themselves: amount against the ledger's own median, distance from that median in median-absolute-deviations, a round sum of 50,000 or more, a weekend posting, an amount just under the 1,00,000 approval line, a party never otherwise posted to that ledger, the same party and amount twice inside a week, a credit sitting in an expense ledger, a posting day the ledger does not use, and the entry's share of the ledger's value. Features are in `lib/accounting/features.mjs`, training in `lib/accounting/train-anomaly.mjs`, weights in `lib/accounting/anomaly-weights.json`, inference in `lib/accounting/anomaly.mjs`. Retrain with `node lib/accounting/train-anomaly.mjs`.
 
@@ -69,6 +69,16 @@ Nothing in the accounting mode is hardcoded to a provider. Currency conversion a
 - **Every client name** in the receivables and client-status answers is looked up in the company registry (GLEIF, in this build) in the same run. The table carries the registered name where one is found and `no match` where none is, and the answer states how many resolved.
 
 The sample client names are invented, so the registry returns no match for them: that is the flag working, not the lookup failing. `verify the legal entity for Infosys` runs the same lookup on a real name and returns the record.
+
+### Bringing your own GSTR-2B
+
+The GST workflow reconciles against the built-in sample extract by default, and says so in its source line. To reconcile against the portal's own export instead:
+
+```sh
+node lib/accounting/import-gstr2b.mjs path/to/gstr2b.json
+```
+
+That reads the file as the GST portal downloads it (the nested `docdata.b2b[].inv[].itms[]` shape, or a flat list of invoices), writes `data/gstr2b.json`, and the next run reconciles the books against it. The answer's source line changes to `Imported GSTR-2B · <period>`, and deleting `data/gstr2b.json` puts the sample extract back. Matching is on the invoice number with punctuation and case stripped; a tax difference of one rupee or less counts as a match. Nothing about the books changes: they stay simulated and labelled.
 
 ## What it actually does
 
