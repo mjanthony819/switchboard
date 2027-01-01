@@ -1772,7 +1772,8 @@ function leiOf(entities, name) {
 function fxFinding(fx) {
   if (!fx) return [];
   if (!fx.ok) return [`Currency conversion not available: ${fx.error || 'the catalogue returned no rate'}.`];
-  return [`At the ${fx.provider} rate of ${fx.rate} ${fx.quote} per ${fx.base} on ${fx.date}, that is about ${accWf_inr(fx.converted)} ${fx.quote} [${fx.provider}].`];
+  const base = fx.amount ? ` for the ${accWf_inr(fx.amount)} outstanding` : '';
+  return [`At the ${fx.provider} rate of ${fx.rate} ${fx.quote} per ${fx.base} on ${fx.date}, ${accWf_inr(fx.amount || 0)}${base.replace(/^ for the .* outstanding$/, '')} comes to about ${accWf_inr(fx.converted)} ${fx.quote} [${fx.provider}].`];
 }
 
 const WORKFLOWS = [

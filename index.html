@@ -286,7 +286,7 @@ td:first-child { color: var(--ink); }
 </style>
 </head>
 <body class="app">
-<p class="recorded-note"><strong>Recorded run.</strong> This page is one real run of the local app, saved on 2027-01-01 06:45 UTC. It is not live: nothing here calls anything. To run it yourself, download the repo, run <code>node server.mjs</code> in that folder, and open <code>http://localhost:8000/app.html</code>.</p>
+<p class="recorded-note"><strong>Recorded run.</strong> This page is one real run of the local app, saved on 2027-01-01 06:46 UTC. It is not live: nothing here calls anything. To run it yourself, download the repo, run <code>node server.mjs</code> in that folder, and open <code>http://localhost:8000/app.html</code>.</p>
 <header class="bar">
   <div class="bar-inner">
     <div class="bar-left">
@@ -329,7 +329,7 @@ td:first-child { color: var(--ink); }
     <section class="command">
       <p class="mono label">Instruction</p>
       <p class="recorded-command">who owes me</p>
-      <p class="mono hintline">Recorded run · 5 operations in 4478 ms · read-only</p>
+      <p class="mono hintline">Recorded run · 5 operations in 4322 ms · read-only</p>
     </section>
 
     <section class="result">
@@ -345,7 +345,7 @@ td:first-child { color: var(--ink); }
 <li>Kaveri Traders: 12,14,654 outstanding (12,983 USD at the live rate), oldest 242 days overdue, marked escalate; registry: no match.</li>
 <li>Northline Logistics: 11,46,224 outstanding (12,252 USD at the live rate), oldest 172 days overdue, marked escalate; registry: no match.</li>
 <li>Every client name was checked against the company registry through the catalogue: 0 of 6 resolved.</li>
-<li>At the frankfurter rate of 0.010689 USD per INR on 2027-01-02, that is about 82,809 USD [frankfurter].</li>
+<li>At the frankfurter rate of 0.010689 USD per INR on 2027-01-02, 77,47,135 comes to about 82,809 USD [frankfurter].</li>
       </ul>
       <div class="table-wrap">
         <p class="mono label">Clients with overdue balances, largest first</p>
@@ -392,14 +392,14 @@ td:first-child { color: var(--ink); }
       </li>
 
       <li>
-        <div class="tl-head"><span class="tl-op mono">produck:entities</span><span class="tl-ms mono">3692 ms</span></div>
+        <div class="tl-head"><span class="tl-op mono">produck:entities</span><span class="tl-ms mono">3440 ms</span></div>
         <p class="tl-title">Client registry check: 6 names · 6 rows</p>
         <p class="tl-src mono">Produck · gleif</p>
         <p class="tl-args mono">args {"names":["Meridian Polymers LLP","Sunrise Textiles Pvt Ltd","Kaveri Traders","Northline Logistics","Deccan Hardware","Bluepeak Systems"]}</p>
       </li>
 
       <li>
-        <div class="tl-head"><span class="tl-op mono">produck:fx</span><span class="tl-ms mono">134 ms</span></div>
+        <div class="tl-head"><span class="tl-op mono">produck:fx</span><span class="tl-ms mono">153 ms</span></div>
         <p class="tl-title">Currency conversion through the catalogue · 8 rows</p>
         <p class="tl-src mono">Produck · frankfurter</p>
         <p class="tl-args mono">args {"path_params":{"base":"INR","quote":"USD"}}</p>
@@ -408,7 +408,7 @@ td:first-child { color: var(--ink); }
     <section class="audit-block">
       <p class="mono label">Audit trail</p>
       <ul class="audit">
-        <li><span class="mono">overdue · 5 ops · read-only · 2027-01-01 06:45 UTC</span><p class="audit-cmd">who owes me</p></li>
+        <li><span class="mono">overdue · 5 ops · read-only · 2027-01-01 06:46 UTC</span><p class="audit-cmd">who owes me</p></li>
       </ul>
     </section>
   </aside>
