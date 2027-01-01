@@ -36,7 +36,41 @@ The probe runs on every page load and is what the status line in the header show
 
 Until step 4 actually happens, the app keeps saying not connected. It never guesses.
 
-## 2. ODBC (documented alternative)
+## 2. Reading the books, not just pinging the gateway
+
+A probe only proves the port answers. `readBooks()` sends a second request — a collection export
+named `SwitchboardVouchers` — and turns the `<VOUCHER>` rows into the same flat vouchers the
+operations already read, so a connected install actually feeds the numbers.
+
+What is read from each voucher: date, voucher type, voucher number, party ledger, amount, ledger
+entries, bill allocations and narration. From those:
+
+- **Type** — Sales, Purchase, Receipt, Payment, Journal, Contra, Credit Note, Debit Note. A journal,
+  payment or contra whose debit ledger sits under an expense group in the ledger master is treated
+  as an expense posting; the original type stays on the row as `postedAs`.
+- **Tax** — summed from the CGST/SGST/IGST ledgers on the voucher; taxable is total less tax.
+- **Outstanding** — from bill-wise allocations: a sales invoice's outstanding is its bill amount
+  less what receipts allocated against that bill have settled. Without bill-wise details the invoice
+  total is used.
+- **Due date** — the bill credit period when Tally carries one; otherwise 30 days, and every such row
+  says `dueDateBasis: "assumed 30 days: Tally carries no due date for this voucher"`.
+
+The label follows the read, not the probe. `sourceLabel()` reports `TallyPrime · <company>` only when
+rows actually came back over the gateway; a gateway that answers but returns nothing readable leaves
+the run labelled "Simulated sample books" with the reason shown. Before this, a connected gateway
+would have labelled the sample book as TallyPrime, which was wrong.
+
+Tests, no Tally install needed:
+
+```
+node lib/accounting/test-tally.mjs        # 22 checks: parser + operations over a fixture
+node lib/accounting/test-tally-live.mjs   # 8 checks: a stand-in gateway on a local port, end to end
+```
+
+`data/tally-fixture.xml` and `data/tally-ledgers-fixture.xml` mirror the documented response shapes.
+They are fixtures, not captured traffic, and every name in them is invented.
+
+## 3. ODBC (documented alternative)
 
 TallyPrime also ships a 32-bit ODBC driver (`TallyODBC`). It exposes the company data as SQL
 tables and views (`$Ledger`, `$Voucher`, `$Group`, `$Company`), so a reporting layer can query it
@@ -54,4 +88,5 @@ changing the operation layer: `operations.mjs` only needs a `rows` array per ope
 
 - No writes. There is no voucher-creation, no master alteration, no GST filing, no payment.
 - No credentials. The gateway is local; nothing is stored.
-- No silent fallback. If the gateway is down, the run is labelled simulated, not "Tally".
+- No silent fallback. If the gateway is down, or answers with nothing readable, the run is labelled simulated and says why.
+- No GSTIN from the voucher path: Tally keeps the party GSTIN on the ledger master, not the voucher, so purchase rows carry `partyGstin: null` until that lookup is added.
