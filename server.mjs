@@ -1365,6 +1365,9 @@ function parseVouchers(xml, { ledgerGroups = new Map() } = {}) {
       source: 'tally',
       narration: unescapeXml(tidy(pick(block, 'NARRATION')[0] || '')) || null,
       bills: billList,
+      // Tally marks a debit side with ISDEEMEDPOSITIVE Yes and carries the amount negative; keep the
+      // entries as they came so the trial balance posts the voucher instead of re-deriving it
+      entries: led.map(e => ({ ledger: e.ledger, debit: e.negative ? Math.abs(e.amount) : 0, credit: e.negative ? 0 : Math.abs(e.amount) })),
     });
   }
   if (missingDueDates) warnings.push(`${missingDueDates} voucher(s) carry no due date in Tally; 30 days assumed and labelled on each row`);
@@ -1372,7 +1375,8 @@ function parseVouchers(xml, { ledgerGroups = new Map() } = {}) {
   // Receipts that name the invoice they settle reduce that invoice's outstanding balance.
   const settled = new Map();
   for (const v of vouchers) {
-    if (v.type !== 'receipt') continue;
+    // a receipt settles a bill; a credit note against the same bill reduces it just as much
+    if (v.type !== 'receipt' && v.type !== 'creditNote') continue;
     for (const b of v.bills) {
       if (!b.name) continue;
       settled.set(b.name.toLowerCase(), (settled.get(b.name.toLowerCase()) || 0) + Math.abs(b.amount));
@@ -1674,6 +1678,12 @@ const OPS = {
         byLedger.set(ledger, cur);
       };
       for (const v of books.vouchers.filter(v => v.fy === fy)) {
+        // A voucher read from Tally carries its own ledger entries: post those, so payments, contras,
+        // journals and notes land on the right ledgers instead of being re-derived from the type.
+        if (Array.isArray(v.entries) && v.entries.length) {
+          for (const e of v.entries) if (e.ledger) add(e.ledger, e.debit || 0, e.credit || 0);
+          continue;
+        }
         if (v.type === 'sales') { add('Sundry Debtors', v.total, 0); add(v.ledger, 0, v.taxable); add('Output GST', 0, v.tax); }
         if (v.type === 'purchase') { add('Purchases - Raw Material', v.taxable, 0); add('Input GST', v.tax, 0); add('Sundry Creditors', 0, v.total); }
         if (v.type === 'expense') add(v.ledger, v.total, 0);

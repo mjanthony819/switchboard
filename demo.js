@@ -817,6 +817,12 @@ const OPS = {
         byLedger.set(ledger, cur);
       };
       for (const v of books.vouchers.filter(v => v.fy === fy)) {
+        // A voucher read from Tally carries its own ledger entries: post those, so payments, contras,
+        // journals and notes land on the right ledgers instead of being re-derived from the type.
+        if (Array.isArray(v.entries) && v.entries.length) {
+          for (const e of v.entries) if (e.ledger) add(e.ledger, e.debit || 0, e.credit || 0);
+          continue;
+        }
         if (v.type === 'sales') { add('Sundry Debtors', v.total, 0); add(v.ledger, 0, v.taxable); add('Output GST', 0, v.tax); }
         if (v.type === 'purchase') { add('Purchases - Raw Material', v.taxable, 0); add('Input GST', v.tax, 0); add('Sundry Creditors', 0, v.total); }
         if (v.type === 'expense') add(v.ledger, v.total, 0);
