@@ -50,8 +50,12 @@ entries, bill allocations and narration. From those:
   as an expense posting; the original type stays on the row as `postedAs`.
 - **Tax** — summed from the CGST/SGST/IGST ledgers on the voucher; taxable is total less tax.
 - **Outstanding** — from bill-wise allocations: a sales invoice's outstanding is its bill amount
-  less what receipts allocated against that bill have settled. Without bill-wise details the invoice
-  total is used.
+  less what receipts *and credit notes* allocated against that bill have settled. Without bill-wise
+  details the invoice total is used.
+- **Ledger entries** — every voucher keeps its own debit and credit entries exactly as Tally sent
+  them, so the trial balance posts the voucher rather than re-deriving it from the type. Payments,
+  contras, journals and notes therefore land on the right ledgers and the trial balance balances to
+  the rupee over a real book.
 - **Due date** — the bill credit period when Tally carries one; otherwise 30 days, and every such row
   says `dueDateBasis: "assumed 30 days: Tally carries no due date for this voucher"`.
 - **Party GSTIN** — read from the ledger master (`LEDGSTREGDETAILS.LIST` → `GSTIN`), because Tally keeps
@@ -66,7 +70,7 @@ would have labelled the sample book as TallyPrime, which was wrong.
 Tests, no Tally install needed:
 
 ```
-node lib/accounting/test-tally.mjs        # 28 checks: parser, GSTIN, operations over a fixture
+node lib/accounting/test-tally.mjs        # 32 checks: parser, GSTIN, entries, operations over a fixture
 node lib/accounting/test-tally-live.mjs   # 8 checks: a stand-in gateway on a local port, end to end
 ```
 
