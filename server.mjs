@@ -1310,6 +1310,8 @@ const OPS = {
           flagged: flagged.length, examined: rows.length,
           value: flagged.reduce((a, x) => a + Math.abs(x.r.voucher.total), 0),
           threshold: model.threshold, model: model.kind,
+          measured: model.measured.held_out.model, baseline: model.measured.held_out.baseline_three_rules,
+          measured_rows: model.measured.held_out.rows,
         },
       };
     },
@@ -1836,6 +1838,7 @@ const WORKFLOWS = [
         },
         caveats: [
           `The score comes from a logistic regression over ten features of the vouchers; anything at or above ${u.totals.threshold} is listed, highest first, with the features that pushed it up.`,
+          `On ${u.totals.measured_rows} held-out vouchers the model scored precision ${u.totals.measured.precision}, recall ${u.totals.measured.recall}; the three hand-written rules it replaced scored precision ${u.totals.baseline.precision}, recall ${u.totals.baseline.recall} on the same rows.`,
           'These are review prompts, not findings of wrongdoing. Every reason is stated so the entry can be checked by hand.',
         ],
       };
@@ -2018,7 +2021,13 @@ async function runCommand(command, emit = () => {}, opts = {}) {
       args: { instruction: String(command).slice(0, 120) },
       ms: 0,
       source: { source: 'model', label: `Learned router · ${routed.model.kind}` },
-      totals: { proposed: routed.label, confidence: routed.confidence, second: routed.second, rules_said: byRules ? byRules.id : null, decided_by: decidedBy },
+      totals: {
+        proposed: routed.label, confidence: routed.confidence, second: routed.second,
+        rules_said: byRules ? byRules.id : null, decided_by: decidedBy,
+        measured_unseen_templates: routed.model.unseen_template_accuracy,
+        measured_hand_written: routed.model.hand_written_accuracy,
+        keyword_baseline_hand_written: routed.model.keyword_baseline,
+      },
       preview: [{ proposed: routed.label, confidence: routed.confidence, rules_said: byRules ? byRules.id : null }],
       note: `proposed ${routed.label} at ${routed.confidence}; rules said ${byRules ? byRules.id : 'nothing'}; decision: ${decidedBy}`,
     });
