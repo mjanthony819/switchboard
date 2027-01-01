@@ -49,13 +49,23 @@ Three states, never blurred:
 
 ## Data behind the sample books
 
-One company, three financial years, generated deterministically from a fixed seed: 863 vouchers
+One company, three financial years, generated deterministically from a fixed seed: 888 vouchers
 (sales, purchases, receipts, expenses), six clients, four vendors, 68 GSTR-2B style records. The
-set deliberately contains three duplicate pairs, four GST exceptions and a set of unusual entries so
-each workflow has something real to find. It is not client data and it is not presented as such.
+set deliberately contains three duplicate pairs, four GST exceptions and 28 labelled unusual entries
+across eight shapes, so each workflow has something real to find and the anomaly model has a known
+answer to be measured against. Ordinary postings are generated clear of every anomaly rule. It is
+not client data and it is not presented as such.
 
 ## Extending it
 
 `lib/accounting/operations.mjs` is the seam. An operation takes arguments and returns
 `{ rows, totals }`; the source label is attached by the runner. Adding a Zoho Books or Busy
 connector means adding an adapter with the same shape, not touching the workflows.
+
+## The two models
+
+**Instruction router** (`train-router.mjs`, `router.mjs`, `router-weights.json`). Multinomial naive Bayes over word unigrams and bigrams, nine classes: the eight workflows and "not an accounting instruction". Trained on generated phrasings, held out two ways - unseen templates and hand-written messy phrasings - and measured against a keyword matcher and a majority baseline. Below 0.65 confidence the hand-written rules decide. The router chooses the workflow only; argument binding and every call stay deterministic. A workflow picked in the interface overrides it.
+
+**Anomaly scorer** (`features.mjs`, `train-anomaly.mjs`, `anomaly.mjs`, `anomaly-weights.json`). Logistic regression over ten features of each expense voucher: amount against the ledger median, distance from that median in MADs, a round sum of 50,000 or more, a weekend posting, an amount just under the 1,00,000 approval line, a party never otherwise posted to that ledger, the same party and amount twice inside a week, a credit inside an expense ledger, a posting day the ledger does not use, and the entry's share of the ledger. Trained on the truth labels the books carry for injected anomalies; ordinary postings are generated clear of every rule so a label means what it says. Each flagged voucher is shown with the three features that pushed it up.
+
+Both are retrainable from the repo with `node lib/accounting/train-router.mjs` and `node lib/accounting/train-anomaly.mjs`. Both weights files record the measured numbers, the baselines and the caveats; the README carries the tables.
