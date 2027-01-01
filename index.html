@@ -44,8 +44,35 @@ nav.top { display: flex; gap: 26px; }
 nav.top a { text-decoration: none; font-family: var(--mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-2); }
 nav.top a:hover { color: var(--accent); }
 
-/* hero */
-.hero { padding: 84px 0 56px; border-bottom: 1px solid var(--rule); }
+/* hero — photograph behind the headline: a tilted greyscale card on a warm near-black base,
+   taken from the treatment on mjanthony819.github.io/anthony. The card is decorative; the text and
+   the status table sit above a scrim so every line stays legible over it. */
+.hero { position: relative; overflow: hidden; padding: 96px 0 76px; background: #14110D; border-bottom: 1px solid #241E17; }
+.hero::before { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background-image: linear-gradient(rgba(241,228,209,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(241,228,209,.045) 1px, transparent 1px);
+  background-size: 50px 50px; }
+/* a photographic print, tilted, the way the /anthony hero carries its picture */
+.hero-photo { position: absolute; top: -86px; right: 10px; width: 292px; margin: 0; padding: 10px 10px 30px; z-index: 0;
+  background: #F4EFE5; transform: rotate(-3.4deg); box-shadow: 0 36px 74px rgba(0,0,0,.66); pointer-events: none; }
+.hero-photo img { display: block; width: 100%; height: auto; filter: grayscale(1) contrast(1.05) brightness(.94); }
+.hero::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, rgba(20,16,13,.97) 0%, rgba(20,16,13,.93) 40%, rgba(20,16,13,.72) 66%, rgba(20,16,13,.5) 100%); }
+.hero > .wrap { position: relative; z-index: 1; }
+.hero h1 { color: #F7F2E9; }
+.hero .label { color: rgba(247,242,233,.52); }
+.hero .lede { color: rgba(247,242,233,.76); }
+.hero .status-list { border-top-color: rgba(241,228,209,.26); }
+.hero .status-list li { border-bottom-color: rgba(241,228,209,.15); }
+.hero .status-list .k { color: rgba(247,242,233,.52); }
+.hero .status-list .v { color: rgba(247,242,233,.92); }
+.hero .btn { background: #F7F2E9; color: #14110D; border-color: #F7F2E9; }
+.hero .btn:hover { background: var(--accent); border-color: var(--accent); color: #F7F2E9; }
+.hero .btn.ghost { background: transparent; color: #F7F2E9; border-color: rgba(241,228,209,.38); }
+.hero .btn.ghost:hover { border-color: #F7F2E9; color: #F7F2E9; }
+@media (max-width: 900px) {
+  .hero { padding: 64px 0 52px; }
+  .hero-photo { width: 172px; right: -78px; top: -30px; opacity: .34; padding: 6px 6px 18px; }
+}
 .hero-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 64px; align-items: end; }
 .hero h1 { max-width: 25ch; }
 .hero .lede { margin-top: 26px; }
@@ -155,6 +182,7 @@ footer a:hover { color: var(--accent); border-color: var(--accent); }
 
 <main>
   <section class="hero">
+    <figure class="hero-photo"><img src="./hero-ledger.jpg" alt="" width="720" height="960" /></figure>
     <div class="wrap hero-grid">
       <div>
         <p class="mono label">For chartered accountants</p>
