@@ -1172,7 +1172,7 @@ async function runOperation(id, args, ctx) {
   if (!op) throw new Error(`unknown operation ${id}`);
   const started = Date.now();
   const merged = { ...op.args, ...(args || {}) };
-  const result = await op.run({ books: ctx.books, tally: ctx.tally, ...merged });
+  const result = await op.run({ books: ctx.books, tally: ctx.tally, prior: ctx.prior || {}, ...merged });
   const src = ctx.source || await sourceLabel(ctx.tally);
   // any other field the operation returned (quarters, byType, caveats) travels with it, so a
   // workflow can compose from it without the operation being re-run
@@ -1385,7 +1385,7 @@ const WORKFLOWS = [
     title: 'Unusual ledger entries',
     command: 'Identify unusual ledger entries that might require an audit.',
     keywords: ['unusual', 'anomal', 'audit', 'suspicious', 'large transaction', 'flag'],
-    ops: ['unusualEntries', 'auditObservations'],
+    ops: ['unusualEntries', 'duplicates', 'auditObservations'],
     compose(r) {
       const u = r.unusualEntries;
       return {
