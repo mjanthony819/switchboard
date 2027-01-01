@@ -1,0 +1,95 @@
+{
+  "name": "anomaly-scorer",
+  "kind": "logistic regression",
+  "created": "2027-01-01",
+  "trained_on": "the sample books, labelled by the rule each injected entry breaks",
+  "rows": {
+    "total": 232,
+    "train": 154,
+    "test": 78,
+    "positives": 28
+  },
+  "threshold": 0.5,
+  "features": [
+    "log_ratio_median",
+    "robust_z",
+    "round_fifty_thousand",
+    "weekend",
+    "just_under_lakh",
+    "rare_pairing",
+    "repeat_amount",
+    "credit_in_expense",
+    "odd_posting_day",
+    "ledger_share"
+  ],
+  "standardisation": {
+    "mean": [
+      0.078722,
+      0.936897,
+      0.012987,
+      0.032468,
+      0.019481,
+      0.019481,
+      0.012987,
+      0,
+      0.090909,
+      0.033666
+    ],
+    "sd": [
+      0.389698,
+      4.496969,
+      0.113218,
+      0.177238,
+      0.138206,
+      0.138206,
+      0.113218,
+      1,
+      0.28748,
+      0.045012
+    ]
+  },
+  "weights": {
+    "log_ratio_median": 0.4614,
+    "robust_z": 0.6018,
+    "round_fifty_thousand": 0.174,
+    "weekend": 0.9505,
+    "just_under_lakh": 0.5342,
+    "rare_pairing": 0.6663,
+    "repeat_amount": 0.723,
+    "credit_in_expense": 0,
+    "odd_posting_day": 1.0291,
+    "ledger_share": 0.626
+  },
+  "bias": -4.0202,
+  "measured": {
+    "held_out": {
+      "rows": 78,
+      "positives": 10,
+      "model": {
+        "flagged": 8,
+        "tp": 8,
+        "fp": 0,
+        "missed": 2,
+        "precision": 1,
+        "recall": 0.8,
+        "f1": 0.889
+      },
+      "baseline_three_rules": {
+        "flagged": 6,
+        "tp": 6,
+        "fp": 0,
+        "missed": 4,
+        "precision": 1,
+        "recall": 0.6,
+        "f1": 0.75
+      }
+    },
+    "all_rows": {
+      "clean": 204,
+      "clean_flagged": 0,
+      "positives": 28,
+      "positives_flagged": 26
+    },
+    "note": "Both figures are on the same held-out rows. The truth labels are the rules each injected entry breaks in a generated book, so this measures recovery of known anomalies, not detection of real fraud. The held-out set is small, so read the margin as directional."
+  }
+}
