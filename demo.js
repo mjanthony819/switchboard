@@ -108,6 +108,13 @@ async function entitiesLookup(names) { return { ok: false, results: (names || []
 function browserId() { return 'run-' + Math.random().toString(36).slice(2, 10); }
 // operations.mjs reads the Tally state through probe(); a page cannot open a socket to port 9000,
 // so the probe reports the honest answer for a browser and never claims a connection
+function readBooks() {
+  return Promise.resolve({
+    ok: false,
+    detail: 'a browser page cannot open the Tally gateway socket; run node server.mjs on the machine with TallyPrime',
+    probe: { platform: 'TallyPrime', connected: false, state: 'not_connected' },
+  });
+}
 function probe() {
   return Promise.resolve({
     platform: 'TallyPrime', interface: 'HTTP/XML gateway', endpoint: 'http://127.0.0.1:9000',
@@ -821,13 +828,19 @@ const OPS = {
   },
 };
 
-// Where an operation's rows came from. The Tally path is real code; it only runs when the
-// gateway actually answers, and the label says which one produced the rows.
-async function sourceLabel() {
-  const p = await probe();
-  return p.connected
-    ? { source: 'tally', label: 'TallyPrime', detail: p.detail }
-    : { source: 'simulated', label: 'Simulated sample books', detail: `${p.platform}: ${p.state.replace('_', ' ')} — ${p.detail}` };
+// Where an operation's rows came from. The label follows the read, not the probe: a gateway that
+// answers the ping but returns nothing readable still leaves the rows simulated, and says why.
+async function sourceLabel(read) {
+  if (read?.ok) {
+    const name = read.books?.company?.name;
+    return { source: 'tally', label: name ? `TallyPrime · ${name}` : 'TallyPrime', detail: read.detail };
+  }
+  const p = read?.probe || await probe();
+  const why = read?.detail || p.detail;
+  const state = !p.connected
+    ? `${p.platform} not connected`
+    : 'gateway answered but no readable vouchers came back';
+  return { source: 'simulated', label: 'Simulated sample books', detail: `${state} — ${why}` };
 }
 
 async function runOperation(id, args, ctx) {
@@ -836,7 +849,7 @@ async function runOperation(id, args, ctx) {
   const started = Date.now();
   const merged = { ...op.args, ...(args || {}) };
   const result = await op.run({ books: ctx.books, tally: ctx.tally, ...merged });
-  const src = await sourceLabel();
+  const src = ctx.source || await sourceLabel(ctx.tally);
   return {
     op: id,
     title: op.title,
@@ -1200,6 +1213,7 @@ async function propose(text) {
 
 
 
+
 const AUDIT_DIR = null;
 const AUDIT_FILE = null;
 
@@ -1223,8 +1237,11 @@ function gate(answerText, evidence) {
 
 async function runCommand(command, emit = () => {}, opts = {}) {
   const started = Date.now();
-  const ctx = { books: books(), tally: {} };
-  const source = await sourceLabel();
+  // Try the TallyPrime gateway first. If it does not answer with readable vouchers, the run uses the
+  // simulated books and the source label says which of the two produced every row below.
+  const live = await readBooks();
+  const source = await sourceLabel(live);
+  const ctx = { books: live.ok ? live.books : books(), tally: live, source };
   const trace = { command, workflow: null, ops: [], answer: null, gate: null, source, readOnly: true, ms: 0 };
 
   emit({ type: 'stage', stage: 'match', message: 'reading the instruction against the workflows this build supports' });
