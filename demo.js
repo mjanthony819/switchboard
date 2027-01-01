@@ -816,6 +816,16 @@ const OPS = {
         cur.debit += dr; cur.credit += cr;
         byLedger.set(ledger, cur);
       };
+      // opening balances from the Tally ledger master, posted first so the year starts where the
+      // books start; they are marked on the row so a reader can see what came in as an opening
+      const openings = Array.isArray(books.openingBalances) ? books.openingBalances : [];
+      for (const o of openings) {
+        if (!o.ledger) continue;
+        const amount = Math.abs(o.amount);
+        if (o.amount < 0) add(o.ledger, amount, 0); else add(o.ledger, 0, amount);
+        const row = byLedger.get(o.ledger);
+        if (row) row.opening = true;
+      }
       for (const v of books.vouchers.filter(v => v.fy === fy)) {
         // A voucher read from Tally carries its own ledger entries: post those, so payments, contras,
         // journals and notes land on the right ledgers instead of being re-derived from the type.
@@ -829,7 +839,15 @@ const OPS = {
         if (v.type === 'receipt') { add('Bank - Current', v.total, 0); add('Sundry Debtors', 0, v.total); }
       }
       const rows = [...byLedger.values()].map(r => ({ ...r, balance: r.debit - r.credit })).sort((a, b) => Math.abs(b.balance) - Math.abs(a.balance));
-      return { rows, totals: { ledgers: rows.length, debit: rows.reduce((a, r) => a + r.debit, 0), credit: rows.reduce((a, r) => a + r.credit, 0) } };
+      return {
+        rows,
+        totals: {
+          ledgers: rows.length,
+          debit: rows.reduce((a, r) => a + r.debit, 0),
+          credit: rows.reduce((a, r) => a + r.credit, 0),
+          openingBalances: openings.length,
+        },
+      };
     },
   },
 };

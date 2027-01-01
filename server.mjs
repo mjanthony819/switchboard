@@ -1287,7 +1287,11 @@ function parseLedgers(xml) {
       pick(m[1], 'GSTIN')[0] || pick(m[1], 'PARTYGSTIN')[0] ||
       attr(m[1], 'GSTIN', 'VALUE') || ''
     )).toUpperCase() || null;
-    if (name) ledgers.set(name.toLowerCase(), { parent, gstin });
+    // a ledger's opening balance comes from the same master; Tally signs a debit balance negative,
+    // the same convention it uses on voucher entries
+    const openingRaw = pick(m[1], 'OPENINGBALANCE')[0];
+    const opening = openingRaw === undefined ? null : accTally_num(openingRaw);
+    if (name) ledgers.set(name.toLowerCase(), { name, parent, gstin, opening });
   }
   return ledgers;
 }
@@ -1392,7 +1396,7 @@ function parseVouchers(xml, { ledgerGroups = new Map() } = {}) {
 }
 
 // The books object the operations expect, assembled from parsed vouchers.
-function toBooks(vouchers, { company = null, warnings = [] } = {}) {
+function toBooks(vouchers, { company = null, warnings = [], ledgerIndex = new Map() } = {}) {
   const gstinFor = (name) => vouchers.find(v => v.party === name && v.partyGstin)?.partyGstin || null;
   const clients = [...new Set(vouchers.filter(v => v.type === 'sales' && v.party).map(v => v.party))]
     .map(name => ({ name, gstin: gstinFor(name), creditDays: null, state: null }));
@@ -1404,9 +1408,12 @@ function toBooks(vouchers, { company = null, warnings = [] } = {}) {
     .filter(v => v.type === 'purchase')
     .map(v => ({ invoiceNo: v.id, gstin: v.partyGstin, taxable: v.taxable, tax: v.tax, invoiceId: v.id, invoiceDate: v.date }));
   const dates = vouchers.map(v => v.date).sort();
+  const openingBalances = [...ledgerIndex.entries()]
+    .filter(([, v]) => v && typeof v === 'object' && v.opening !== null && v.opening !== undefined && v.opening !== 0)
+    .map(([ledger, v]) => ({ ledger: v.name || ledger, amount: v.opening }));
   return {
     company: company || { name: null, gstin: null, state: null, fy: dates.length ? accTally_fyOf(dates[dates.length - 1]) : null },
-    clients, vendors, expenseLedgers, vouchers, gstRecords,
+    clients, vendors, expenseLedgers, vouchers, gstRecords, openingBalances,
     meta: {
       source: 'tally',
       label: 'TallyPrime',
@@ -1432,7 +1439,7 @@ async function readBooks({ from = '20260401', to = '20270101' } = {}) {
   const company = unescapeXml(tidy(pick(r.text, 'COMPANYNAME')[0] || '')) || null;
   return {
     ok: true, ms: r.ms, probe: p,
-    books: toBooks(parsed.vouchers, { company: company ? { name: company, gstin: null, state: null, fy: null } : null, warnings: parsed.warnings }),
+    books: toBooks(parsed.vouchers, { company: company ? { name: company, gstin: null, state: null, fy: null } : null, warnings: parsed.warnings, ledgerIndex: ledgerGroups }),
     warnings: parsed.warnings,
     detail: `${parsed.vouchers.length} vouchers read over the gateway in ${r.ms} ms`,
   };
@@ -1677,6 +1684,16 @@ const OPS = {
         cur.debit += dr; cur.credit += cr;
         byLedger.set(ledger, cur);
       };
+      // opening balances from the Tally ledger master, posted first so the year starts where the
+      // books start; they are marked on the row so a reader can see what came in as an opening
+      const openings = Array.isArray(books.openingBalances) ? books.openingBalances : [];
+      for (const o of openings) {
+        if (!o.ledger) continue;
+        const amount = Math.abs(o.amount);
+        if (o.amount < 0) add(o.ledger, amount, 0); else add(o.ledger, 0, amount);
+        const row = byLedger.get(o.ledger);
+        if (row) row.opening = true;
+      }
       for (const v of books.vouchers.filter(v => v.fy === fy)) {
         // A voucher read from Tally carries its own ledger entries: post those, so payments, contras,
         // journals and notes land on the right ledgers instead of being re-derived from the type.
@@ -1690,7 +1707,15 @@ const OPS = {
         if (v.type === 'receipt') { add('Bank - Current', v.total, 0); add('Sundry Debtors', 0, v.total); }
       }
       const rows = [...byLedger.values()].map(r => ({ ...r, balance: r.debit - r.credit })).sort((a, b) => Math.abs(b.balance) - Math.abs(a.balance));
-      return { rows, totals: { ledgers: rows.length, debit: rows.reduce((a, r) => a + r.debit, 0), credit: rows.reduce((a, r) => a + r.credit, 0) } };
+      return {
+        rows,
+        totals: {
+          ledgers: rows.length,
+          debit: rows.reduce((a, r) => a + r.debit, 0),
+          credit: rows.reduce((a, r) => a + r.credit, 0),
+          openingBalances: openings.length,
+        },
+      };
     },
   },
 };
