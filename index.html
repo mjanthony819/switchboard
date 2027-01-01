@@ -106,6 +106,19 @@ section.tight { padding: 56px 0; }
 .shot img { display: block; width: 100%; height: auto; }
 figcaption { font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em; color: var(--muted); margin-top: 12px; text-transform: none; }
 
+/* charts: horizontal bars on the paper, no frame, one accent for the largest value */
+.chart { margin: 26px 0 6px; }
+.chart-cap { margin: 0 0 10px; }
+.chart-row { display: grid; grid-template-columns: 150px 1fr 104px; gap: 14px; align-items: center;
+  padding: 8px 0; border-bottom: 1px solid var(--rule); font-family: var(--mono); font-size: 11.5px; letter-spacing: 0.02em; }
+.chart-row:first-of-type { border-top: 1px solid var(--rule-strong); }
+.chart-row .lbl { color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chart-row .track { height: 9px; background: #EFEBE3; position: relative; }
+.chart-row .track i { position: absolute; top: 0; bottom: 0; left: 0; display: block; background: var(--ink-2); }
+.chart-row.max .track i { background: var(--accent); }
+.chart-row .val { text-align: right; color: var(--ink-2); }
+@media (max-width: 640px) { .chart-row { grid-template-columns: 92px 1fr 86px; gap: 10px; } }
+
 /* demo */
 .demo { background: #F6F4EE; }
 .demo-head { display: flex; justify-content: space-between; align-items: baseline; gap: 24px; flex-wrap: wrap; }
@@ -381,6 +394,24 @@ function renderAnswer(trace) {
     }
     table.append(tb);
     box.append(table);
+  }
+  if (a.chart && a.chart.series && a.chart.series.length) {
+    const chart = el('div', 'chart');
+    if (a.chart.caption) chart.append(el('p', 'mono label chart-cap', a.chart.caption));
+    const peak = Math.max(...a.chart.series.map(x => Math.abs(x.value))) || 1;
+    const biggest = a.chart.series.reduce((m, x) => (Math.abs(x.value) > Math.abs(m.value) ? x : m), a.chart.series[0]);
+    for (const point of a.chart.series) {
+      const row = el('div', 'chart-row' + (point === biggest ? ' max' : ''));
+      row.append(el('span', 'lbl', point.label));
+      const track = el('span', 'track');
+      const fill = el('i');
+      fill.style.width = Math.max(1, Math.round((Math.abs(point.value) / peak) * 100)) + '%';
+      track.append(fill);
+      row.append(track);
+      row.append(el('span', 'val', (point.value < 0 ? '-' : '') + fmt(Math.abs(point.value))));
+      chart.append(row);
+    }
+    box.append(chart);
   }
   if (a.caveats && a.caveats.length) {
     const cav = el('ul', 'findings');

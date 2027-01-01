@@ -225,6 +225,19 @@ td:first-child { color: var(--ink); }
 .findings li:last-child { border-bottom: 1px solid var(--rule); }
 .findings li::before { content: '—'; font-family: var(--mono); color: var(--muted); margin-right: 14px; }
 
+/* charts: horizontal bars on the paper, no frame, one accent for the largest value */
+.chart { margin-top: 32px; }
+.chart .chart-cap { margin: 0 0 10px; }
+.chart-row { display: grid; grid-template-columns: 150px 1fr 104px; gap: 14px; align-items: center;
+  padding: 8px 0; border-bottom: 1px solid var(--rule); font-family: var(--mono); font-size: 11.5px; }
+.chart-row:first-of-type { border-top: 1px solid var(--rule-strong); }
+.chart-row .lbl { color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chart-row .track { height: 9px; background: #EFEBE3; position: relative; }
+.chart-row .track i { position: absolute; top: 0; bottom: 0; left: 0; display: block; background: var(--ink-2); }
+.chart-row.max .track i { background: var(--accent); }
+.chart-row .val { text-align: right; color: var(--ink-2); }
+@media (max-width: 640px) { .chart-row { grid-template-columns: 92px 1fr 86px; gap: 10px; } }
+
 .table-wrap { margin-top: 34px; overflow-x: auto; max-width: 100%; }
 .table-wrap table { font-size: 12.5px; }
 .table-wrap th { padding-bottom: 9px; }
@@ -325,6 +338,7 @@ td:first-child { color: var(--ink); }
         <h1 id="headline"></h1>
       </div>
       <ul class="findings" id="findings"></ul>
+      <div class="chart" id="chart" hidden></div>
       <div class="table-wrap" id="table-wrap" hidden>
         <p class="mono label" id="table-caption"></p>
         <table id="table"></table>
@@ -356,6 +370,7 @@ td:first-child { color: var(--ink); }
 <script type="module">
 // The accounting workspace: instruction in, operations and evidence out.
 const $ = id => document.getElementById(id);
+const fmt = n => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(Math.round(n));
 const el = (tag, attrs = {}, ...kids) => {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -480,6 +495,28 @@ function renderAnswer(answer, trace) {
   const ul = $('findings');
   ul.replaceChildren();
   for (const f of answer.findings) ul.append(el('li', { text: f }));
+
+  const chart = $('chart');
+  if (answer.chart && answer.chart.series && answer.chart.series.length) {
+    chart.hidden = false;
+    chart.replaceChildren();
+    if (answer.chart.caption) chart.append(el('p', { class: 'mono label chart-cap', text: answer.chart.caption }));
+    const peak = Math.max(...answer.chart.series.map(x => Math.abs(x.value))) || 1;
+    const biggest = answer.chart.series.reduce((m, x) => (Math.abs(x.value) > Math.abs(m.value) ? x : m), answer.chart.series[0]);
+    for (const point of answer.chart.series) {
+      const row = el('div', { class: 'chart-row' + (point === biggest ? ' max' : '') });
+      row.append(el('span', { class: 'lbl', text: point.label }));
+      const track = el('span', { class: 'track' });
+      const fill = el('i');
+      fill.style.width = Math.max(1, Math.round((Math.abs(point.value) / peak) * 100)) + '%';
+      track.append(fill);
+      row.append(track);
+      row.append(el('span', { class: 'val', text: (point.value < 0 ? '-' : '') + fmt(Math.abs(point.value)) }));
+      chart.append(row);
+    }
+  } else {
+    chart.hidden = true;
+  }
 
   const wrap = $('table-wrap');
   if (answer.table) {
