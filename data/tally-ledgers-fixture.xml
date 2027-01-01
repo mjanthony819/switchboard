@@ -1,10 +1,11 @@
 <!-- Fixture for the ledger master, mirroring TallyPrime's List of Ledgers export. Invented names. -->
 <ENVELOPE>
   <BODY><DATA><TALLYMESSAGE>
+    <LEDGER NAME="Capital Account" ACTION="Create"><PARENT>Capital Account</PARENT><OPENINGBALANCE>105000.00</OPENINGBALANCE></LEDGER>
     <LEDGER NAME="Rent" ACTION="Create"><PARENT>Indirect Expenses</PARENT></LEDGER>
     <LEDGER NAME="Purchases - Raw Material" ACTION="Create"><PARENT>Purchase Accounts</PARENT></LEDGER>
-    <LEDGER NAME="Bank - Current" ACTION="Create"><PARENT>Bank Accounts</PARENT></LEDGER>
-    <LEDGER NAME="Cash" ACTION="Create"><PARENT>Cash-in-Hand</PARENT></LEDGER>
+    <LEDGER NAME="Bank - Current" ACTION="Create"><PARENT>Bank Accounts</PARENT><OPENINGBALANCE>-100000.00</OPENINGBALANCE></LEDGER>
+    <LEDGER NAME="Cash" ACTION="Create"><PARENT>Cash-in-Hand</PARENT><OPENINGBALANCE>-5000.00</OPENINGBALANCE></LEDGER>
     <LEDGER NAME="Fixture Textiles Pvt Ltd" ACTION="Create"><PARENT>Sundry Debtors</PARENT><LEDGSTREGDETAILS.LIST><GSTIN>29AAACF1234K1Z7</GSTIN></LEDGSTREGDETAILS.LIST></LEDGER>
     <LEDGER NAME="Fixture Alloys" ACTION="Create"><PARENT>Sundry Creditors</PARENT><LEDGSTREGDETAILS.LIST><GSTIN>27AABCF5678L1Z2</GSTIN></LEDGSTREGDETAILS.LIST></LEDGER>
     <LEDGER NAME="Output CGST" ACTION="Create"><PARENT>Duties &amp; Taxes</PARENT></LEDGER>
