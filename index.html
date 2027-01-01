@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Switchboard — accounting operations, evidenced</title>
+<title>Switchboard — accounting operations, one recorded run</title>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap');
 
@@ -271,18 +271,26 @@ td:first-child { color: var(--ink); }
 .table-wrap { max-width: 100%; }
 .findings li, .caveats li, #headline { overflow-wrap: anywhere; }
 
+.recorded-note { margin: 0; padding: 12px 24px; border-bottom: 1px solid var(--rule-strong); background: #F4F2EC;
+  font-family: var(--mono); font-size: 11.5px; line-height: 1.6; letter-spacing: 0.02em; color: var(--ink-2); }
+.recorded-note strong { font-weight: 500; color: var(--ink); }
+.recorded-note code { font-family: var(--mono); background: none; color: var(--ink); }
+.audit-cmd { margin: 4px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); }
+.recorded-command { margin: 0; font-size: clamp(19px, 2.1vw, 26px); line-height: 1.35; letter-spacing: -0.01em; color: var(--ink); }
+.wf-static { display: block; font-family: var(--sans); font-size: 14px; color: var(--ink-2); padding: 11px 0 0; }
 </style>
 </head>
 <body class="app">
+<p class="recorded-note"><strong>Recorded run.</strong> This page is one real run of the local app, saved on 2027-01-01 06:02 UTC. It is not live: nothing here calls anything. To run it yourself, download the repo, run <code>node server.mjs</code> in that folder, and open <code>http://localhost:8000/app.html</code>.</p>
 <header class="bar">
   <div class="bar-inner">
     <div class="bar-left">
-      <a class="mark" href="./">Switchboard</a>
+      <span class="mark">Switchboard</span>
       <span class="bar-sub mono">Accounting operations</span>
     </div>
-    <div class="bar-right" id="statusbar">
-      <span class="stat"><i class="dot" id="tally-dot"></i><span class="mono" id="tally-state">checking TallyPrime…</span></span>
-      <span class="stat"><span class="mono" id="data-state">reading data source…</span></span>
+    <div class="bar-right">
+      <span class="stat"><i class="dot off"></i><span class="mono">TallyPrime · not connected</span></span>
+      <span class="stat"><span class="mono">Data · simulated sample books</span></span>
     </div>
   </div>
 </header>
@@ -291,319 +299,105 @@ td:first-child { color: var(--ink); }
   <aside class="rail">
     <section class="rail-block">
       <p class="mono label">Suggested workflows</p>
-      <ul class="wf-list" id="workflows"></ul>
+      <ul class="wf-list">
+<li><span class="wf-static">Overdue receivables</span><span class="wf-ops">receivables,clientStatus</span></li>
+<li><span class="wf-static">GST reconciliation</span><span class="wf-ops">gstReconciliation</span></li>
+<li><span class="wf-static">Duplicate transactions</span><span class="wf-ops">duplicates</span></li>
+<li><span class="wf-static">Expense summary</span><span class="wf-ops">expenseSummary</span></li>
+<li><span class="wf-static">Unusual ledger entries</span><span class="wf-ops">unusualEntries</span></li>
+<li><span class="wf-static">Revenue across years</span><span class="wf-ops">revenueByYear</span></li>
+<li><span class="wf-static">Client status report</span><span class="wf-ops">clientStatus,receivables</span></li>
+<li><span class="wf-static">Legal entity verification</span><span class="wf-ops"></span></li>
+      </ul>
     </section>
     <section class="rail-block">
-      <p class="mono label">History</p>
-      <ul class="hist-list" id="history"><li class="empty mono">no runs yet</li></ul>
+      <p class="mono label">This page</p>
+      <ul class="hist-list"><li><span class="wf-static">The run below is the whole of it</span></li></ul>
     </section>
     <section class="rail-block rail-foot">
       <p class="mono label">Mode</p>
-      <p class="small">Read-only. Nothing here writes to accounting records, files a GST return or moves money. Every run is appended to <span class="mono-inline">data/audit.jsonl</span>.</p>
+      <p class="small">Read-only. Nothing writes to accounting records, files a GST return or moves money. The live app appends every run to data/audit.jsonl.</p>
     </section>
   </aside>
 
   <main class="main">
     <section class="command">
-      <label class="mono label" for="command">Instruction</label>
-      <div class="command-row">
-        <textarea id="command" rows="2" spellcheck="false" placeholder="Find all clients with overdue payments and summarise their outstanding balances."></textarea>
-        <button id="run" class="btn">Run</button>
-      </div>
-      <p class="mono hintline" id="runhint">One instruction. The platform picks the operations, runs them, and shows the evidence.</p>
+      <p class="mono label">Instruction</p>
+      <p class="recorded-command">Find all clients with overdue payments and summarise their outstanding balances.</p>
+      <p class="mono hintline">Recorded run · 3 operations in 1495 ms · read-only</p>
     </section>
 
-    <section class="result" id="result" hidden>
+    <section class="result">
       <div class="answer-head">
-        <p class="mono label" id="workflow-label">Answer</p>
-        <h1 id="headline"></h1>
+        <p class="mono label">Overdue receivables</p>
+        <h1>46,99,414 is overdue across 55 invoices from 6 clients.</h1>
       </div>
-      <ul class="findings" id="findings"></ul>
-      <div class="table-wrap" id="table-wrap" hidden>
-        <p class="mono label" id="table-caption"></p>
-        <table id="table"></table>
+      <ul class="findings">
+<li>77,47,135 is outstanding in total, of which 46,99,414 has passed its due date.</li>
+<li>The oldest unpaid invoice is 242 days past due.</li>
+<li>Meridian Polymers LLP: 19,72,326 outstanding, oldest 186 days overdue, marked escalate.</li>
+<li>Sunrise Textiles Pvt Ltd: 13,51,211 outstanding, oldest 176 days overdue, marked escalate.</li>
+<li>Kaveri Traders: 12,14,654 outstanding, oldest 242 days overdue, marked escalate.</li>
+<li>Northline Logistics: 11,46,224 outstanding, oldest 172 days overdue, marked escalate.</li>
+<li>At the frankfurter rate of 0.010689 USD per INR on 2027-01-02, that is about 50,232 USD [frankfurter].</li>
+      </ul>
+      <div class="table-wrap">
+        <p class="mono label">Overdue invoices, most overdue first</p>
+        <table>
+          <thead><tr><th>Invoice</th><th>Client</th><th>Due</th><th>Overdue days</th><th>Outstanding</th></tr></thead>
+          <tbody><tr><td>SI-0858</td><td>Kaveri Traders</td><td>2026-05-04</td><td>242</td><td>1,50,213</td></tr>
+<tr><td>SI-0859</td><td>Meridian Polymers LLP</td><td>2026-06-29</td><td>186</td><td>4,12,496</td></tr>
+<tr><td>SI-0446</td><td>Sunrise Textiles Pvt Ltd</td><td>2026-07-09</td><td>176</td><td>27,918</td></tr>
+<tr><td>SI-0860</td><td>Sunrise Textiles Pvt Ltd</td><td>2026-07-09</td><td>176</td><td>2,84,880</td></tr>
+<tr><td>SI-0448</td><td>Kaveri Traders</td><td>2026-07-10</td><td>175</td><td>38,072</td></tr>
+<tr><td>SI-0450</td><td>Northline Logistics</td><td>2026-07-13</td><td>172</td><td>12,637</td></tr>
+<tr><td>SI-0452</td><td>Deccan Hardware</td><td>2026-07-15</td><td>170</td><td>10,356</td></tr>
+<tr><td>SI-0449</td><td>Kaveri Traders</td><td>2026-07-23</td><td>162</td><td>25,895</td></tr>
+<tr><td>SI-0447</td><td>Meridian Polymers LLP</td><td>2026-08-10</td><td>144</td><td>19,879</td></tr>
+<tr><td>SI-0466</td><td>Northline Logistics</td><td>2026-08-13</td><td>141</td><td>35,804</td></tr>
+<tr><td>SI-0464</td><td>Kaveri Traders</td><td>2026-08-14</td><td>140</td><td>16,374</td></tr>
+<tr><td>SI-0465</td><td>Kaveri Traders</td><td>2026-08-14</td><td>140</td><td>22,722</td></tr></tbody>
+        </table>
       </div>
-      <ul class="caveats" id="caveats"></ul>
+      <ul class="caveats"><li>Balances are as of the books' as-of date; receipts after that date are not reflected.</li></ul>
       <div class="answer-foot">
-        <p class="mono" id="gate"></p>
-        <p class="mono" id="source-line"></p>
+        <p class="mono">Evidence check · every figure in this answer appears in the operation responses (32 checked).</p>
+        <p class="mono">Sources · Simulated sample books · TallyPrime not connected · read-only</p>
       </div>
-    </section>
-
-    <section class="empty-state" id="empty">
-      <h1>One instruction. Several accounting operations. One verified answer.</h1>
-      <p class="lede">Pick a workflow on the left or write your own instruction. Every operation, its arguments and its response stay on screen, and every figure in the answer is checked against what came back.</p>
-      <p class="mono" id="empty-source"></p>
     </section>
   </main>
 
   <aside class="timeline-col">
     <p class="mono label">Execution</p>
-    <ol class="timeline" id="timeline"><li class="empty mono">nothing has run yet</li></ol>
+    <ol class="timeline">
+      <li>
+        <div class="tl-head"><span class="tl-op mono">receivables</span><span class="tl-ms mono">0 ms</span></div>
+        <p class="tl-title">Outstanding receivables · 40 rows</p>
+        <p class="tl-src mono">Simulated sample books · TallyPrime: not connected — connection refused at http://127.0.0.1:9000</p>
+        <p class="tl-args mono">args {"asOf":"2027-01-01"}</p>
+      </li>
+
+      <li>
+        <div class="tl-head"><span class="tl-op mono">clientStatus</span><span class="tl-ms mono">1 ms</span></div>
+        <p class="tl-title">Client-wise accounting status · 6 rows</p>
+        <p class="tl-src mono">Simulated sample books · TallyPrime: not connected — connection refused at http://127.0.0.1:9000</p>
+        <p class="tl-args mono">args {"asOf":"2027-01-01"}</p>
+      </li>
+
+      <li>
+        <div class="tl-head"><span class="tl-op mono">produck:fx</span><span class="tl-ms mono">323 ms</span></div>
+        <p class="tl-title">Currency conversion through the catalogue · 1 row</p>
+        <p class="tl-src mono">Produck · frankfurter</p>
+        <p class="tl-args mono">args {"path_params":{"base":"INR","quote":"USD"}}</p>
+      </li>
+    </ol>
     <section class="audit-block">
       <p class="mono label">Audit trail</p>
-      <ul class="audit" id="audit"><li class="empty mono">no entries</li></ul>
+      <ul class="audit">
+        <li><span class="mono">overdue · 3 ops · read-only · 2027-01-01 06:02 UTC</span><p class="audit-cmd">Find all clients with overdue payments and summarise their outstanding balances.</p></li>
+      </ul>
     </section>
   </aside>
 </div>
-
-<script type="module">
-// The accounting workspace: instruction in, operations and evidence out.
-const $ = id => document.getElementById(id);
-const el = (tag, attrs = {}, ...kids) => {
-  const n = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (k === 'class') n.className = v;
-    else if (k === 'text') n.textContent = v;
-    else if (k === 'html') n.innerHTML = v;
-    else n.setAttribute(k, v);
-  }
-  for (const kid of kids) if (kid != null) n.append(kid);
-  return n;
-};
-
-let STATUS = null;
-let running = false;
-
-function setStatus(status) {
-  STATUS = status;
-  const tally = status.tally || {};
-  $('tally-state').textContent = `${tally.platform || 'TallyPrime'} · ${(tally.state || 'unknown').replace('_', ' ')}`;
-  $('tally-dot').className = `dot ${tally.connected ? 'on' : 'off'}`;
-  $('tally-state').title = tally.detail || '';
-  const d = status.data || {};
-  $('data-state').textContent = `Data · ${d.source === 'simulated' ? 'simulated sample books' : d.label || d.source}`;
-  $('empty-source').textContent = `${tally.platform} is ${(tally.state || '').replace('_', ' ')} at ${tally.endpoint}. ${d.note || ''} As of ${d.asOf}.`;
-}
-
-function renderWorkflows(list) {
-  const ul = $('workflows');
-  ul.replaceChildren();
-  for (const w of list) {
-    const b = el('button', { type: 'button' });
-    b.append(el('span', { text: w.title }));
-    b.append(el('span', { class: 'wf-ops', text: w.ops.join(' → ') }));
-    b.title = w.command;
-    b.addEventListener('click', () => {
-      $('command').value = w.command;
-      $('command').focus();
-      $('runhint').textContent = 'Instruction loaded. Press Run to execute it.';
-    });
-    const li = el('li');
-    li.append(b);
-    ul.append(li);
-  }
-}
-
-function historyAdd(command, workflow) {
-  const key = 'sb-history';
-  const list = JSON.parse(localStorage.getItem(key) || '[]');
-  list.unshift({ command, workflow, at: Date.now() });
-  localStorage.setItem(key, JSON.stringify(list.slice(0, 8)));
-  renderHistory();
-}
-
-function renderHistory() {
-  const list = JSON.parse(localStorage.getItem('sb-history') || '[]');
-  const ul = $('history');
-  ul.replaceChildren();
-  if (!list.length) { ul.append(el('li', { class: 'empty mono', text: 'no runs yet' })); return; }
-  for (const h of list) {
-    const b = el('button', { type: 'button', text: h.command.length > 74 ? h.command.slice(0, 72) + '…' : h.command });
-    b.title = h.command;
-    b.addEventListener('click', () => { $('command').value = h.command; $('command').focus(); });
-    const li = el('li');
-    li.append(b);
-    ul.append(li);
-  }
-}
-
-function resetTimeline() {
-  const ol = $('timeline');
-  ol.replaceChildren();
-}
-
-function timelineStart(op) {
-  const li = el('li', { class: 'running', id: `tl-${op}` });
-  li.append(el('div', { class: 'tl-head' },
-    el('span', { class: 'tl-op', text: op }),
-    el('span', { class: 'tl-ms', text: '…' })));
-  $('timeline').append(li);
-}
-
-function timelineResult(ev) {
-  const li = $(`tl-${ev.op}`);
-  if (!li) return;
-  li.className = 'done';
-  li.replaceChildren();
-  li.append(el('div', { class: 'tl-head' },
-    el('span', { class: 'tl-op', text: ev.op }),
-    el('span', { class: 'tl-ms', text: `${ev.ms} ms` })));
-  li.append(el('span', { class: 'tl-title', text: `${ev.title} · ${ev.rows} row${ev.rows === 1 ? '' : 's'} · ${ev.source.label}` }));
-  li.append(el('span', { class: 'tl-args', text: `args ${JSON.stringify(ev.args)}` }));
-  if (ev.note) li.append(el('span', { class: 'tl-args', text: ev.note }));
-  const details = el('details');
-  details.append(el('summary', { text: 'response' }));
-  details.append(el('pre', { text: JSON.stringify({ totals: ev.totals, first_rows: ev.preview }, null, 1) }));
-  li.append(details);
-}
-
-function renderAnswer(answer, trace) {
-  $('empty').hidden = true;
-  $('result').hidden = false;
-  $('workflow-label').textContent = trace.workflow ? trace.workflow.title : 'Answer';
-  $('headline').textContent = answer.headline;
-
-  const ul = $('findings');
-  ul.replaceChildren();
-  for (const f of answer.findings) ul.append(el('li', { text: f }));
-
-  const wrap = $('table-wrap');
-  if (answer.table) {
-    wrap.hidden = false;
-    $('table-caption').textContent = answer.table.caption;
-    const table = $('table');
-    table.replaceChildren();
-    const head = el('tr');
-    for (const c of answer.table.columns) head.append(el('th', { text: c }));
-    table.append(head);
-    for (const row of answer.table.rows) {
-      const tr = el('tr');
-      for (const cell of row) tr.append(el('td', { text: String(cell) }));
-      table.append(tr);
-    }
-  } else {
-    wrap.hidden = true;
-  }
-
-  const cav = $('caveats');
-  cav.replaceChildren();
-  for (const c of answer.caveats || []) cav.append(el('li', { text: c }));
-
-  const g = trace.gate;
-  const gate = $('gate');
-  gate.className = g && g.ok ? 'mono' : 'mono bad';
-  gate.textContent = g && g.ok
-    ? `Evidence check · every figure in this answer appears in the operation responses (${g.numbers.length} checked)`
-    : g ? `Evidence check failed · unsupported: ${g.unsupported.join(', ')}` : '';
-  const t = STATUS?.tally || {};
-  const labels = [...new Set(trace.ops.map(o => o.source?.label).filter(Boolean))];
-  $('source-line').textContent = `Sources · ${labels.join(' + ')} · ${t.platform || 'TallyPrime'} ${(t.state || 'not_connected').replace('_', ' ')} · read-only`;
-}
-
-function renderAudit(entries) {
-  const ul = $('audit');
-  ul.replaceChildren();
-  if (!entries.length) { ul.append(el('li', { class: 'empty mono', text: 'no entries yet' })); return; }
-  for (const e of entries.slice(0, 5)) {
-    const li = el('li');
-    li.append(el('span', { class: 'a-wf', text: `${e.workflow || 'unmatched'} · ${e.ops.length} op${e.ops.length === 1 ? '' : 's'} · read-only` }));
-    li.append(el('br'));
-    li.append(document.createTextNode(`${new Date(e.at).toLocaleTimeString()} · ${e.command.slice(0, 60)}`));
-    ul.append(li);
-  }
-}
-
-function handle(ev) {
-  switch (ev.type) {
-    case 'stage': $('runhint').textContent = ev.message; break;
-    case 'plan': $('runhint').textContent = `${ev.workflow.title} · ${ev.steps.length} operations`; break;
-    case 'op-start': timelineStart(ev.op); break;
-    case 'op-result': timelineResult(ev); break;
-    case 'answer': break;
-    case 'gate': break;
-    case 'done': {
-      renderAnswer(ev.trace.answer, ev.trace);
-      historyAdd(ev.trace.command, ev.trace.workflow?.title || null);
-      fetch('/api/audit?limit=5').then(r => r.json()).then(d => renderAudit(d.entries || [])).catch(() => {});
-      $('runhint').textContent = `Ran ${ev.trace.ops.length} operation${ev.trace.ops.length === 1 ? '' : 's'} in ${ev.trace.ms} ms.`;
-      break;
-    }
-    case 'error': $('runhint').textContent = `Run failed: ${ev.message}`; break;
-    default: break;
-  }
-}
-
-async function start() {
-  const command = $('command').value.trim();
-  if (!command || running) return;
-  running = true;
-  $('run').disabled = true;
-  resetTimeline();
-  $('result').hidden = true;
-  $('empty').hidden = false;
-  $('runhint').textContent = 'matching the instruction to a workflow…';
-  try {
-    const res = await fetch('/api/accounting/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ command }) });
-    const data = await res.json();
-    if (!res.ok || !data.id) throw new Error(data.error || 'could not start');
-    const es = new EventSource(`/api/accounting/run/${data.id}/events`);
-    es.onmessage = m => { try { handle(JSON.parse(m.data)); } catch {} };
-    es.addEventListener('end', () => { es.close(); running = false; $('run').disabled = false; });
-    es.onerror = () => { es.close(); running = false; $('run').disabled = false; };
-  } catch (e) {
-    $('runhint').textContent = `Could not start: ${e.message}`;
-    running = false;
-    $('run').disabled = false;
-  }
-}
-
-async function boot() {
-  $('run').addEventListener('click', start);
-  $('command').addEventListener('keydown', e => {
-    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); start(); }
-  });
-  renderHistory();
-  try {
-    const [status, wf] = await Promise.all([
-      fetch('/api/status').then(r => r.json()),
-      fetch('/api/workflows').then(r => r.json()),
-    ]);
-    setStatus(status);
-    renderWorkflows(wf.workflows || []);
-
-    // Deep links: ?run=<workflow id> runs it, ?trace=<run id> replays a finished run.
-    const params = new URLSearchParams(location.search);
-    const traceId = params.get('trace');
-    const runId = params.get('run');
-    if (traceId) {
-      const res = await fetch(`/api/accounting/run/${traceId}`);
-      const data = await res.json();
-      if (data.trace) {
-        resetTimeline();
-        for (const op of data.trace.ops) { timelineStart(op.op); timelineResult({ ...op, preview: op.preview || [] }); }
-        $('command').value = data.trace.command;
-        renderAnswer(data.trace.answer, data.trace);
-        $('runhint').textContent = `Replay of a finished run · ${data.trace.ops.length} operations in ${data.trace.ms} ms.`;
-      }
-    } else if (runId) {
-      const w = (wf.workflows || []).find(x => x.id === runId);
-      if (w) { $('command').value = w.command; start(); }
-    }
-  } catch {
-    $('tally-state').textContent = 'TallyPrime · not connected';
-    $('data-state').textContent = 'Data · unavailable';
-    $('runhint').textContent = 'This page needs the server: run node server.mjs and open localhost:8000.';
-    $('run').disabled = true;
-  }
-  fetch('/api/audit?limit=5').then(r => r.json()).then(d => renderAudit(d.entries || [])).catch(() => {});
-  seedHistory();
-}
-
-// the history rail is per-browser; on a fresh browser seed it from the server's real audit trail
-async function seedHistory() {
-  if (JSON.parse(localStorage.getItem('sb-history') || '[]').length) return;
-  try {
-    const d = await (await fetch('/api/audit?limit=6')).json();
-    const list = (d.entries || []).map(e => ({ command: e.command, workflow: e.workflow?.title || null, at: Date.parse(e.at) || Date.now() }));
-    if (!list.length) return;
-    localStorage.setItem('sb-history', JSON.stringify(list.slice(0, 8)));
-    renderHistory();
-  } catch {}
-}
-
-boot();
-
-</script>
 </body>
 </html>

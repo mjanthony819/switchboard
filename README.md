@@ -14,7 +14,7 @@ You need Node 18 or newer and a Produck API key. Nothing else: no package instal
 
 **Get a key.** Open agentic.tryproduck.com/dashboard/api-keys and press **Create new secret key**. The key starts `pk_live_` and is shown once, so copy it before closing the dialog.
 
-**Windows.** Download the repo as a ZIP (green **Code** button, **Download ZIP**), extract it, and right-click `run.ps1` → **Run with PowerShell**. Paste the key when it asks. It prints `Switchboard on http://localhost:8000`; open that address.
+**Windows.** Download the repo as a ZIP (green **Code** button, **Download ZIP**), extract it, and right-click `run.ps1` → **Run with PowerShell**. Paste the key when it asks. It prints `Switchboard on http://localhost:8000`; open http://localhost:8000/app.html.
 
 If PowerShell refuses to run the script, open a terminal in the folder instead (click the address bar in Explorer, type `powershell`, press Enter) and run:
 
@@ -29,7 +29,9 @@ node server.mjs
 PRODUCK_API_KEY=pk_live_your_key node server.mjs
 ```
 
-Open http://localhost:8000, type a goal, press Run. To stop the server, press Ctrl+C.
+Open http://localhost:8000/app.html, type a goal, press Run. To stop the server, press Ctrl+C.
+
+The repository's index.html is a saved run, not the app: it is what the public link shows, so that page cannot pretend to be live. The app itself is app.html and needs the server.
 
 The key stays on the server: the page calls this server, and the server calls Produck.
 
