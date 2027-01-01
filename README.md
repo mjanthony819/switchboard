@@ -6,21 +6,32 @@ The whole run is visible while it happens: which services were considered, why o
 
 Built for the Produck Quackathon, January 2027.
 
+Two modes run on the same server: the general one (any goal, any of the 55 providers) and **Accounting operations**, a read-only workspace for a chartered accountant built on top of it. The accounting mode discovers currency rates and legal-entity records through the same Produck catalogue, renders TallyPrime as not connected until a Tally gateway answers on port 9000, and answers from a generated sample book rather than a real ledger, labelled as such everywhere it appears.
+
 ## Run it
 
-You need Node 18 or newer and a Produck API key.
+You need Node 18 or newer and a Produck API key. Nothing else: no package install, no build step, no git.
 
-```sh
-git clone <this repo>
-cd switchboard
-echo "PRODUCK_API_KEY=pk_live_your_key" > .env
-set -a; . ./.env; set +a
+**Get a key.** Open agentic.tryproduck.com/dashboard/api-keys and press **Create new secret key**. The key starts `pk_live_` and is shown once, so copy it before closing the dialog.
+
+**Windows.** Download the repo as a ZIP (green **Code** button, **Download ZIP**), extract it, and right-click `run.ps1` → **Run with PowerShell**. Paste the key when it asks. It prints `Switchboard on http://localhost:8000`; open that address.
+
+If PowerShell refuses to run the script, open a terminal in the folder instead (click the address bar in Explorer, type `powershell`, press Enter) and run:
+
+```powershell
+$env:PRODUCK_API_KEY = "pk_live_your_key"
 node server.mjs
 ```
 
-Open http://localhost:8000, type a goal, press Run.
+**macOS and Linux.**
 
-Windows: `run.ps1` loads `.env` and starts the same server.
+```sh
+PRODUCK_API_KEY=pk_live_your_key node server.mjs
+```
+
+Open http://localhost:8000, type a goal, press Run. To stop the server, press Ctrl+C.
+
+The key stays on the server: the page calls this server, and the server calls Produck.
 
 ## What it actually does
 

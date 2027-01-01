@@ -3,265 +3,603 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Switchboard - one goal in, the right services chained, every call shown</title>
+<title>Switchboard — accounting operations, evidenced</title>
 <style>
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap');
+
 :root {
-  --ink: #111111;
-  --ink-2: #555555;
-  --ink-3: #8A8A8A;
-  --rule: #E5E5E5;
-  --paper: #FFFFFF;
-  --good: #1F6B3A;
-  --bad: #8A2B2B;
-  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --paper: #FBFAF8;
+  --ink: #14140F;
+  --ink-2: #4A4740;
+  --muted: #8A8578;
+  --rule: #E2DED4;
+  --rule-strong: #14140F;
+  --accent: #A6361B;
+  --sans: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+  --mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
+
 * { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; background: var(--paper); color: var(--ink); }
-body { font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-weight: 400; }
-.col { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+html, body { max-width: 100%; overflow-x: hidden; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 17px;
+  line-height: 1.6;
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+}
+::selection { background: var(--ink); color: var(--paper); }
 
-.head { border-bottom: 1px solid var(--rule); padding: 48px 0 24px; }
-h1 { font-size: 28px; font-weight: 600; margin: 0 0 12px; letter-spacing: -0.01em; }
-.lede { margin: 0 0 12px; color: var(--ink-2); max-width: 760px; }
-.meta { margin: 0; font: 13px/1.5 var(--mono); font-weight: 500; color: var(--ink-3); }
+.wrap { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 40px; }
+@media (max-width: 720px) { .wrap { padding: 0 22px; } }
 
-main { padding: 0 0 24px; }
-.label { font-size: 13px; font-weight: 500; color: var(--ink-3); text-transform: none; margin: 0 0 8px; }
-section { padding: 24px 0; border-bottom: 1px solid var(--rule); }
+.mono {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.label { margin: 0 0 18px; }
+.note { margin: 14px 0 0; color: var(--ink-2); font-size: 15px; max-width: 62ch; }
 
-textarea { width: 100%; font: 15px/1.5 inherit; color: var(--ink); background: transparent; border: 0; border-bottom: 1px solid var(--rule); padding: 8px 0; resize: vertical; }
-textarea:focus { outline: none; border-bottom-color: var(--ink); }
-.row { display: flex; align-items: baseline; gap: 16px; margin: 16px 0 0; }
-button { font: 15px/1 inherit; font-weight: 500; cursor: pointer; border-radius: 0; }
-button.primary { background: var(--ink); color: #fff; border: 1px solid var(--ink); padding: 12px 24px; }
-button.primary:disabled { opacity: 0.4; cursor: default; }
-.hint { font-size: 13px; color: var(--ink-3); }
-.examples { display: flex; flex-direction: column; align-items: flex-start; margin: 24px 0 0; }
-.examples button { background: transparent; border: 0; border-bottom: 1px solid var(--rule); color: var(--ink-2); padding: 8px 0; font-weight: 400; text-align: left; font-size: 15px; }
-.examples button:hover { color: var(--ink); border-bottom-color: var(--ink); }
+/* header */
+.top { border-bottom: 1px solid var(--rule); }
+.top .wrap { display: flex; align-items: baseline; justify-content: space-between; padding-block: 22px 20px; gap: 24px; }
+.mark { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); text-decoration: none; }
+.top nav { display: flex; gap: 28px; }
+.top nav a { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-2); text-decoration: none; }
+.top nav a:hover { color: var(--ink); }
 
-.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: start; }
-@media (max-width: 860px) { .grid { grid-template-columns: 1fr; gap: 24px; } }
+/* hero */
+.hero { padding-block: 96px 64px; }
+.kicker { margin: 0 0 34px; }
+h1 {
+  overflow-wrap: anywhere;
+  margin: 0 0 30px;
+  font-size: clamp(44px, 7vw, 92px);
+  line-height: 0.94;
+  letter-spacing: -0.045em;
+  font-weight: 500;
+  max-width: 15ch;
+}
+.lede { margin: 0; font-size: clamp(17px, 1.6vw, 21px); line-height: 1.55; color: var(--ink-2); max-width: 58ch; }
+.hero .meta { margin: 26px 0 0; font-family: var(--mono); font-size: 12px; letter-spacing: 0.06em; color: var(--muted); text-transform: none; }
 
-ol { list-style: none; margin: 0; padding: 0; }
-li { padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 15px; color: var(--ink-2); }
-li .what { color: var(--ink); }
-li .why { display: block; font: 13px/1.5 var(--mono); color: var(--ink-3); overflow-wrap: anywhere; }
-li.bad .what { color: var(--bad); }
-li.good .what { color: var(--good); }
-li.stage { color: var(--ink-3); font: 13px/1.5 var(--mono); }
+/* the goal field */
+.run-block { border-top: 1px solid var(--rule); padding-block: 40px 72px; }
+.field { display: flex; align-items: flex-end; gap: 20px; border-bottom: 1px solid var(--rule-strong); padding-bottom: 14px; }
+.field textarea {
+  flex: 1; border: 0; background: transparent; resize: none;
+  font-family: var(--sans); font-size: clamp(18px, 2vw, 24px); line-height: 1.4; font-weight: 400;
+  color: var(--ink); padding: 0; min-height: 1.4em;
+}
+.field textarea:focus { outline: none; }
+.btn {
+  font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase;
+  background: var(--ink); color: var(--paper); border: 1px solid var(--ink); border-radius: 0;
+  padding: 14px 26px; cursor: pointer; white-space: nowrap;
+}
+.btn:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); }
+.btn:disabled { background: transparent; color: var(--muted); border-color: var(--rule); cursor: default; }
+.status { margin: 16px 0 0; font-family: var(--mono); font-size: 12px; letter-spacing: 0.04em; text-transform: none; color: var(--muted); }
+.examples { list-style: none; margin: 34px 0 0; padding: 0; }
+.examples li { border-top: 1px solid var(--rule); }
+.examples li:last-child { border-bottom: 1px solid var(--rule); }
+.examples button {
+  width: 100%; text-align: left; background: none; border: 0; border-radius: 0; cursor: pointer;
+  font-family: var(--sans); font-size: 16px; color: var(--ink-2); padding: 13px 0;
+}
+.examples button:hover { color: var(--ink); }
+.examples button::before { content: '→'; font-family: var(--mono); font-size: 12px; color: var(--muted); margin-right: 16px; }
 
-.answer-text { font-size: 15px; line-height: 1.6; margin: 0 0 12px; min-height: 24px; overflow-wrap: anywhere; }
-.gate { font: 13px/1.5 var(--mono); color: var(--ink-3); margin: 0 0 24px; }
-.gate.bad { color: var(--bad); }
-.gate.good { color: var(--good); }
-.sources-label { margin-top: 8px; }
-table { width: 100%; border-collapse: collapse; font: 13px/1.5 var(--mono); }
-th, td { text-align: left; padding: 8px 8px 8px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
-th { color: var(--ink-3); font-weight: 500; }
-td { color: var(--ink-2); word-break: break-word; }
+/* local run block (static mode) */
+.local { border-top: 1px solid var(--rule); padding-block: 40px 72px; }
+.cmd {
+  max-width: 100%;
+  margin: 0; padding: 18px 20px; background: #F4F2EC; border-left: 2px solid var(--ink);
+  font-family: var(--mono); font-size: 13px; letter-spacing: 0; text-transform: none; color: var(--ink);
+  overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+}
 
-.foot { border-top: 1px solid var(--rule); padding: 24px 0 48px; }
-.foot p { margin: 0; font-size: 13px; color: var(--ink-3); max-width: 800px; }
-.goal-text { font-size: 18px; line-height: 1.5; margin: 0 0 8px; }
+/* output */
+.out { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 64px; border-top: 1px solid var(--rule); padding-block: 40px 80px; }
+@media (max-width: 900px) { .out { grid-template-columns: 1fr; gap: 40px; } }
 
+ol.events { list-style: none; margin: 0; padding: 0; }
+ol.events li { border-top: 1px solid var(--rule); padding: 14px 0; font-size: 15px; color: var(--ink-2); }
+ol.events li .what { display: block; color: var(--ink); overflow-wrap: anywhere; }
+ol.events li .why { display: block; margin-top: 4px; font-family: var(--mono); font-size: 11.5px; line-height: 1.55; letter-spacing: 0; text-transform: none; color: var(--muted); overflow-wrap: anywhere; }
+ol.events li.stage .what { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+ol.events li.bad .what { color: var(--accent); }
+ol.events li.quiet { padding: 8px 0; }
+ol.events li.quiet .what { font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em; text-transform: none; color: var(--muted); }
+ol.events li.quiet .why { display: none; }
+ol.events li.good .what::before { content: '✓ '; color: var(--muted); font-family: var(--mono); font-size: 12px; }
+
+#answer-text { margin: 0 0 22px; font-size: 18px; line-height: 1.65; overflow-wrap: anywhere; }
+.gate { margin: 0 0 34px; font-size: 11.5px; letter-spacing: 0.04em; text-transform: none; }
+.gate.good { color: var(--ink-2); }
+.gate.bad { color: var(--accent); }
+table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; letter-spacing: 0; text-transform: none; }
+/* the recorded-run pages use a narrow two-column layout, so their tables need fixed widths */
+.out table { table-layout: fixed; }
+.out th:first-child, .out td:first-child { width: 30px; }
+.out th:nth-child(2), .out td:nth-child(2) { width: 92px; }
+.out th:last-child, .out td:last-child { width: 50px; text-align: right; }
+th { text-align: left; font-weight: 500; color: var(--muted); padding: 0 12px 8px 0; border-bottom: 1px solid var(--rule-strong); }
+td { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--rule); color: var(--ink-2); vertical-align: top; overflow-wrap: break-word; word-break: normal; }
+td:first-child { color: var(--ink); }
+
+/* recorded runs */
+.runs { border-top: 1px solid var(--rule); padding-block: 40px 96px; }
+.run-row { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 8px 32px; padding: 22px 0; border-bottom: 1px solid var(--rule); text-decoration: none; color: var(--ink); }
+.runs .run-row:first-of-type { border-top: 1px solid var(--rule-strong); }
+.run-title { font-size: 21px; letter-spacing: -0.015em; overflow-wrap: anywhere; }
+.run-row:hover .run-title { color: var(--accent); }
+.run-meta { font-family: var(--mono); font-size: 11.5px; letter-spacing: 0.04em; text-transform: none; color: var(--muted); text-align: right; }
+@media (max-width: 720px) { .run-row { grid-template-columns: 1fr; } .run-meta { text-align: left; } }
+
+/* footer */
+.foot { border-top: 1px solid var(--rule); padding-block: 32px 72px; display: flex; justify-content: space-between; gap: 32px; flex-wrap: wrap; }
+.foot p { margin: 0; font-size: 13px; color: var(--muted); max-width: 62ch; }
+.foot a { color: var(--ink-2); text-decoration: none; border-bottom: 1px solid var(--rule); }
+
+/* replay page */
+.goal-text { font-size: clamp(24px, 3.2vw, 34px); line-height: 1.25; letter-spacing: -0.02em; margin: 0 0 18px; max-width: 26ch; }
+.stamp { overflow-wrap: anywhere; margin: 0; font-family: var(--mono); font-size: 12px; letter-spacing: 0.04em; color: var(--muted); }
 [hidden] { display: none !important; }
+
+/* ---------- accounting app shell ---------- */
+.app { height: 100%; }
+.bar { border-bottom: 1px solid var(--rule); position: sticky; top: 0; background: var(--paper); z-index: 5; }
+.bar-inner { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 14px 28px; }
+.bar-left { display: flex; align-items: baseline; gap: 14px; }
+.bar-sub { color: var(--muted); }
+.bar-right { display: flex; align-items: center; gap: 26px; }
+.stat { display: inline-flex; align-items: center; gap: 8px; }
+.dot { width: 7px; height: 7px; background: var(--muted); display: inline-block; }
+.dot.on { background: #2F6B3F; }
+.dot.off { background: var(--accent); }
+
+.shell { display: grid; grid-template-columns: 264px minmax(0, 1fr) 384px; align-items: start; }
+@media (max-width: 1180px) { .shell { grid-template-columns: 220px minmax(0, 1fr) 320px; } }
+@media (max-width: 980px) {
+  /* on a phone the answer comes first; the rails follow it */
+  .shell { display: flex; flex-direction: column; }
+  .shell > * { min-width: 0; width: 100%; max-width: 100%; }
+  .shell > .main { order: 1; }
+  .shell > .rail { order: 2; }
+  .shell > .timeline-col { order: 3; }
+}
+
+.rail { border-right: 1px solid var(--rule); padding: 26px 22px 40px; position: sticky; top: 57px; max-height: calc(100vh - 57px); overflow-y: auto; }
+.timeline-col { border-left: 1px solid var(--rule); padding: 26px 22px 40px; position: sticky; top: 57px; max-height: calc(100vh - 57px); overflow-y: auto; }
+@media (max-width: 980px) {
+  .rail, .timeline-col { position: static; max-height: none; border: 0; border-top: 1px solid var(--rule); }
+  .rail { border-top: 0; border-bottom: 1px solid var(--rule); }
+}
+.main { padding: 26px 40px 80px; min-height: 70vh; }
+@media (max-width: 980px) { .main { padding: 24px 22px 48px; } }
+
+.rail-block { margin-bottom: 34px; }
+.rail-foot p.small { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--muted); }
+.mono-inline { font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); }
+
+.wf-list, .hist-list, .audit { list-style: none; margin: 0; padding: 0; }
+.wf-list li, .hist-list li, .audit li { border-top: 1px solid var(--rule); }
+.wf-list li:last-child, .hist-list li:last-child, .audit li:last-child { border-bottom: 1px solid var(--rule); }
+.wf-list button, .hist-list button {
+  width: 100%; text-align: left; background: none; border: 0; border-radius: 0; cursor: pointer; padding: 11px 0;
+  font-family: var(--sans); font-size: 14px; color: var(--ink); line-height: 1.35;
+}
+.wf-list button:hover, .hist-list button:hover { color: var(--accent); }
+.wf-list .wf-ops { display: block; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.06em; color: var(--muted); margin-top: 5px; }
+.hist-list button { font-size: 13px; color: var(--ink-2); }
+.empty { padding: 11px 0; color: var(--muted); }
+
+.command { padding-bottom: 34px; border-bottom: 1px solid var(--rule); }
+.command-row { display: flex; align-items: flex-start; gap: 18px; border-bottom: 1px solid var(--rule-strong); padding-bottom: 12px; }
+.command textarea {
+  flex: 1; border: 0; background: transparent; resize: none; padding: 0; min-height: 2.6em;
+  font-family: var(--sans); font-size: clamp(19px, 2.1vw, 26px); line-height: 1.35; letter-spacing: -0.01em; color: var(--ink);
+}
+.command textarea:focus { outline: none; }
+.command textarea::placeholder { color: #B9B4A8; }
+.hintline { margin: 12px 0 0; text-transform: none; letter-spacing: 0.03em; font-size: 11.5px; }
+
+.empty-state { padding: 56px 0 0; max-width: 62ch; }
+.empty-state h1 { font-size: clamp(30px, 3.4vw, 44px); line-height: 1.06; letter-spacing: -0.035em; margin: 0 0 20px; max-width: 20ch; }
+.empty-state .lede { font-size: 17px; color: var(--ink-2); }
+#empty-source { margin-top: 26px; }
+
+.result { padding: 34px 0 0; }
+.answer-head h1 { font-size: clamp(26px, 2.6vw, 34px); line-height: 1.18; letter-spacing: -0.025em; margin: 0 0 8px; max-width: 26ch; font-weight: 500; }
+.findings { list-style: none; margin: 26px 0 0; padding: 0; }
+.findings li { border-top: 1px solid var(--rule); padding: 12px 0; font-size: 16px; color: var(--ink-2); }
+.findings li:last-child { border-bottom: 1px solid var(--rule); }
+.findings li::before { content: '—'; font-family: var(--mono); color: var(--muted); margin-right: 14px; }
+
+.table-wrap { margin-top: 34px; }
+.table-wrap table { font-size: 12.5px; }
+.table-wrap th { padding-bottom: 9px; }
+.table-wrap td { padding: 9px 12px 9px 0; }
+.table-wrap td { white-space: nowrap; }
+.table-wrap td:nth-child(2) { white-space: normal; }
+
+.caveats { list-style: none; margin: 22px 0 0; padding: 0; }
+.caveats li { font-size: 13px; color: var(--muted); border-left: 2px solid var(--rule); padding-left: 12px; margin-bottom: 8px; }
+.answer-foot { margin-top: 30px; border-top: 1px solid var(--rule); padding-top: 14px; display: grid; gap: 6px; }
+.answer-foot p { margin: 0; text-transform: none; letter-spacing: 0.03em; }
+#gate.bad { color: var(--accent); }
+
+.timeline { list-style: none; margin: 0 0 30px; padding: 0; counter-reset: step; }
+.timeline li { border-top: 1px solid var(--rule); padding: 12px 0; }
+.timeline li:last-child { border-bottom: 1px solid var(--rule); }
+.tl-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.tl-op { font-family: var(--mono); font-size: 11.5px; letter-spacing: 0.04em; color: var(--ink); text-transform: none; }
+.tl-ms { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+.tl-title { display: block; font-size: 13.5px; color: var(--ink-2); margin-top: 3px; }
+.tl-args { display: block; font-family: var(--mono); font-size: 10.5px; line-height: 1.5; color: var(--muted); margin-top: 6px; overflow-wrap: anywhere; }
+.timeline details { margin-top: 8px; }
+.timeline summary { cursor: pointer; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.timeline pre { margin: 8px 0 0; padding: 10px 12px; background: #F4F2EC; border-left: 2px solid var(--rule-strong); font-family: var(--mono); font-size: 10.5px; line-height: 1.5; overflow-x: auto; max-height: 220px; }
+.timeline li.running .tl-op::after { content: ' · running'; color: var(--muted); }
+.timeline li.done .tl-op::before { content: '✓ '; color: var(--muted); }
+.audit li { padding: 9px 0; font-family: var(--mono); font-size: 10.5px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.audit li .a-wf { color: var(--ink-2); }
+
+/* ---------- narrow screens ---------- */
+.bar-inner { flex-wrap: wrap; }
+@media (max-width: 720px) {
+  .bar-inner { padding: 12px 18px; gap: 10px; }
+  .bar-left { width: 100%; }
+  .bar-right { gap: 16px; flex-wrap: wrap; }
+  .bar-right .mono { font-size: 10px; letter-spacing: 0.08em; }
+  .command-row { flex-wrap: wrap; }
+  .command-row .btn { width: 100%; }
+  .table-wrap { overflow-x: auto; }
+  .table-wrap table { min-width: 560px; }
+  .answer-head h1 { font-size: 26px; }
+}
+.main, .rail, .timeline-col { min-width: 0; }
+.table-wrap { max-width: 100%; }
+.findings li, .caveats li, #headline { overflow-wrap: anywhere; }
 
 </style>
 </head>
-<body>
-<header class="head">
-  <div class="col">
-    <h1>Switchboard</h1>
-    <p class="lede">State a goal in plain language. The agent picks services out of a 55-provider catalogue by what they can do, chains the ones it needs, and answers once - with every call, argument and result on the page.</p>
-    <p class="meta" id="catalogue">reading the catalogue...</p>
+<body class="app">
+<header class="bar">
+  <div class="bar-inner">
+    <div class="bar-left">
+      <a class="mark" href="./">Switchboard</a>
+      <span class="bar-sub mono">Accounting operations</span>
+    </div>
+    <div class="bar-right" id="statusbar">
+      <span class="stat"><i class="dot" id="tally-dot"></i><span class="mono" id="tally-state">checking TallyPrime…</span></span>
+      <span class="stat"><span class="mono" id="data-state">reading data source…</span></span>
+    </div>
   </div>
 </header>
 
-<main class="col">
-  <section class="ask">
-    <label for="goal" class="label">Your goal</label>
-    <textarea id="goal" rows="2" spellcheck="false">Who runs Infosys, what does the company do, and how is the stock trading today?</textarea>
-    <div class="row">
-      <button id="run" class="primary">Run</button>
-      <span class="hint" id="status"></span>
-    </div>
-    <div class="examples" id="examples"></div>
-  </section>
+<div class="shell">
+  <aside class="rail">
+    <section class="rail-block">
+      <p class="mono label">Suggested workflows</p>
+      <ul class="wf-list" id="workflows"></ul>
+    </section>
+    <section class="rail-block">
+      <p class="mono label">History</p>
+      <ul class="hist-list" id="history"><li class="empty mono">no runs yet</li></ul>
+    </section>
+    <section class="rail-block rail-foot">
+      <p class="mono label">Mode</p>
+      <p class="small">Read-only. Nothing here writes to accounting records, files a GST return or moves money. Every run is appended to <span class="mono-inline">data/audit.jsonl</span>.</p>
+    </section>
+  </aside>
 
-  <section class="grid" id="output" hidden>
-    <div class="trace">
-      <div class="label">What it did</div>
-      <ol id="events"></ol>
-    </div>
-    <div class="answer">
-      <div class="label">Answer</div>
-      <p id="answer-text" class="answer-text"></p>
-      <div id="gate" class="gate"></div>
-      <div class="label sources-label">Sources</div>
-      <table id="sources"></table>
-    </div>
-  </section>
-</main>
+  <main class="main">
+    <section class="command">
+      <label class="mono label" for="command">Instruction</label>
+      <div class="command-row">
+        <textarea id="command" rows="2" spellcheck="false" placeholder="Find all clients with overdue payments and summarise their outstanding balances."></textarea>
+        <button id="run" class="btn">Run</button>
+      </div>
+      <p class="mono hintline" id="runhint">One instruction. The platform picks the operations, runs them, and shows the evidence.</p>
+    </section>
 
-<footer class="col foot">
-  <p>Services come from the Produck API router. Nothing here hardcodes a provider: the agent asks the catalogue what can satisfy each part of the goal, chooses from what comes back, and falls through to the next candidate when one fails or returns nothing. A hop that fails is shown as failed, never smoothed over.</p>
-</footer>
+    <section class="result" id="result" hidden>
+      <div class="answer-head">
+        <p class="mono label" id="workflow-label">Answer</p>
+        <h1 id="headline"></h1>
+      </div>
+      <ul class="findings" id="findings"></ul>
+      <div class="table-wrap" id="table-wrap" hidden>
+        <p class="mono label" id="table-caption"></p>
+        <table id="table"></table>
+      </div>
+      <ul class="caveats" id="caveats"></ul>
+      <div class="answer-foot">
+        <p class="mono" id="gate"></p>
+        <p class="mono" id="source-line"></p>
+      </div>
+    </section>
+
+    <section class="empty-state" id="empty">
+      <h1>One instruction. Several accounting operations. One verified answer.</h1>
+      <p class="lede">Pick a workflow on the left or write your own instruction. Every operation, its arguments and its response stay on screen, and every figure in the answer is checked against what came back.</p>
+      <p class="mono" id="empty-source"></p>
+    </section>
+  </main>
+
+  <aside class="timeline-col">
+    <p class="mono label">Execution</p>
+    <ol class="timeline" id="timeline"><li class="empty mono">nothing has run yet</li></ol>
+    <section class="audit-block">
+      <p class="mono label">Audit trail</p>
+      <ul class="audit" id="audit"><li class="empty mono">no entries</li></ul>
+    </section>
+  </aside>
+</div>
 
 <script type="module">
-// The page: start a run, follow its events, render the trace and the answer.
+// The accounting workspace: instruction in, operations and evidence out.
 const $ = id => document.getElementById(id);
-
-const EXAMPLES = [
-  'Who runs Infosys, what does the company do, and how is the stock trading today?',
-  'Find recent academic papers on protein folding and tell me what the newest ones claim.',
-  'Which open-source packages depend on lodash, and are there known vulnerabilities in the newest release?',
-  'What is the legal entity behind Siemens in Germany, and what is its registration status?',
-];
-
-function el(tag, attrs = {}, ...kids) {
+const el = (tag, attrs = {}, ...kids) => {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (k === 'class') n.className = v;
     else if (k === 'text') n.textContent = v;
+    else if (k === 'html') n.innerHTML = v;
     else n.setAttribute(k, v);
   }
-  for (const k of kids) if (k != null) n.append(k);
+  for (const kid of kids) if (kid != null) n.append(kid);
   return n;
+};
+
+let STATUS = null;
+let running = false;
+
+function setStatus(status) {
+  STATUS = status;
+  const tally = status.tally || {};
+  $('tally-state').textContent = `${tally.platform || 'TallyPrime'} · ${(tally.state || 'unknown').replace('_', ' ')}`;
+  $('tally-dot').className = `dot ${tally.connected ? 'on' : 'off'}`;
+  $('tally-state').title = tally.detail || '';
+  const d = status.data || {};
+  $('data-state').textContent = `Data · ${d.source === 'simulated' ? 'simulated sample books' : d.label || d.source}`;
+  $('empty-source').textContent = `${tally.platform} is ${(tally.state || '').replace('_', ' ')} at ${tally.endpoint}. ${d.note || ''} As of ${d.asOf}.`;
 }
 
-function addEvent(kind, what, why, cls = '') {
-  const li = el('li', { class: cls });
-  li.append(el('span', { class: 'what', text: what }));
-  if (why) li.append(el('span', { class: 'why', text: why }));
-  $('events').append(li);
-  li.scrollIntoView({ block: 'nearest' });
+function renderWorkflows(list) {
+  const ul = $('workflows');
+  ul.replaceChildren();
+  for (const w of list) {
+    const b = el('button', { type: 'button' });
+    b.append(el('span', { text: w.title }));
+    b.append(el('span', { class: 'wf-ops', text: w.ops.join(' → ') }));
+    b.title = w.command;
+    b.addEventListener('click', () => {
+      $('command').value = w.command;
+      $('command').focus();
+      $('runhint').textContent = 'Instruction loaded. Press Run to execute it.';
+    });
+    const li = el('li');
+    li.append(b);
+    ul.append(li);
+  }
+}
+
+function historyAdd(command, workflow) {
+  const key = 'sb-history';
+  const list = JSON.parse(localStorage.getItem(key) || '[]');
+  list.unshift({ command, workflow, at: Date.now() });
+  localStorage.setItem(key, JSON.stringify(list.slice(0, 8)));
+  renderHistory();
+}
+
+function renderHistory() {
+  const list = JSON.parse(localStorage.getItem('sb-history') || '[]');
+  const ul = $('history');
+  ul.replaceChildren();
+  if (!list.length) { ul.append(el('li', { class: 'empty mono', text: 'no runs yet' })); return; }
+  for (const h of list) {
+    const b = el('button', { type: 'button', text: h.command.length > 74 ? h.command.slice(0, 72) + '…' : h.command });
+    b.title = h.command;
+    b.addEventListener('click', () => { $('command').value = h.command; $('command').focus(); });
+    const li = el('li');
+    li.append(b);
+    ul.append(li);
+  }
+}
+
+function resetTimeline() {
+  const ol = $('timeline');
+  ol.replaceChildren();
+}
+
+function timelineStart(op) {
+  const li = el('li', { class: 'running', id: `tl-${op}` });
+  li.append(el('div', { class: 'tl-head' },
+    el('span', { class: 'tl-op', text: op }),
+    el('span', { class: 'tl-ms', text: '…' })));
+  $('timeline').append(li);
+}
+
+function timelineResult(ev) {
+  const li = $(`tl-${ev.op}`);
+  if (!li) return;
+  li.className = 'done';
+  li.replaceChildren();
+  li.append(el('div', { class: 'tl-head' },
+    el('span', { class: 'tl-op', text: ev.op }),
+    el('span', { class: 'tl-ms', text: `${ev.ms} ms` })));
+  li.append(el('span', { class: 'tl-title', text: `${ev.title} · ${ev.rows} row${ev.rows === 1 ? '' : 's'} · ${ev.source.label}` }));
+  li.append(el('span', { class: 'tl-args', text: `args ${JSON.stringify(ev.args)}` }));
+  if (ev.note) li.append(el('span', { class: 'tl-args', text: ev.note }));
+  const details = el('details');
+  details.append(el('summary', { text: 'response' }));
+  details.append(el('pre', { text: JSON.stringify({ totals: ev.totals, first_rows: ev.preview }, null, 1) }));
+  li.append(details);
+}
+
+function renderAnswer(answer, trace) {
+  $('empty').hidden = true;
+  $('result').hidden = false;
+  $('workflow-label').textContent = trace.workflow ? trace.workflow.title : 'Answer';
+  $('headline').textContent = answer.headline;
+
+  const ul = $('findings');
+  ul.replaceChildren();
+  for (const f of answer.findings) ul.append(el('li', { text: f }));
+
+  const wrap = $('table-wrap');
+  if (answer.table) {
+    wrap.hidden = false;
+    $('table-caption').textContent = answer.table.caption;
+    const table = $('table');
+    table.replaceChildren();
+    const head = el('tr');
+    for (const c of answer.table.columns) head.append(el('th', { text: c }));
+    table.append(head);
+    for (const row of answer.table.rows) {
+      const tr = el('tr');
+      for (const cell of row) tr.append(el('td', { text: String(cell) }));
+      table.append(tr);
+    }
+  } else {
+    wrap.hidden = true;
+  }
+
+  const cav = $('caveats');
+  cav.replaceChildren();
+  for (const c of answer.caveats || []) cav.append(el('li', { text: c }));
+
+  const g = trace.gate;
+  const gate = $('gate');
+  gate.className = g && g.ok ? 'mono' : 'mono bad';
+  gate.textContent = g && g.ok
+    ? `Evidence check · every figure in this answer appears in the operation responses (${g.numbers.length} checked)`
+    : g ? `Evidence check failed · unsupported: ${g.unsupported.join(', ')}` : '';
+  const t = STATUS?.tally || {};
+  const labels = [...new Set(trace.ops.map(o => o.source?.label).filter(Boolean))];
+  $('source-line').textContent = `Sources · ${labels.join(' + ')} · ${t.platform || 'TallyPrime'} ${(t.state || 'not_connected').replace('_', ' ')} · read-only`;
+}
+
+function renderAudit(entries) {
+  const ul = $('audit');
+  ul.replaceChildren();
+  if (!entries.length) { ul.append(el('li', { class: 'empty mono', text: 'no entries yet' })); return; }
+  for (const e of entries.slice(0, 5)) {
+    const li = el('li');
+    li.append(el('span', { class: 'a-wf', text: `${e.workflow || 'unmatched'} · ${e.ops.length} op${e.ops.length === 1 ? '' : 's'} · read-only` }));
+    li.append(el('br'));
+    li.append(document.createTextNode(`${new Date(e.at).toLocaleTimeString()} · ${e.command.slice(0, 60)}`));
+    ul.append(li);
+  }
 }
 
 function handle(ev) {
   switch (ev.type) {
-    case 'stage':
-      addEvent('stage', ev.message, null, 'stage');
-      break;
-    case 'plan':
-      addEvent('plan', `Plan: ${ev.plan.capabilities.length} capability need(s)`, ev.plan.capabilities.map(c => c.need).join('  |  '));
-      break;
-    case 'providers':
-      addEvent('providers', `${ev.count} provider(s) can do that (${ev.ms}ms)`, ev.top.map(p => p.id).join(', '));
-      break;
-    case 'provider-choice':
-      addEvent('choice', `chose ${ev.provider}`, ev.reason);
-      break;
-    case 'routes':
-      addEvent('routes', `${ev.count} route(s) inside ${ev.provider} (${ev.ms}ms)`, null);
-      break;
-    case 'route-choice':
-      addEvent('route', `calling ${ev.route}`, `${JSON.stringify(ev.query)} - ${ev.reason}`);
-      break;
-    case 'hop': {
-      const h = ev.hop;
-      const line = h.ok
-        ? `${h.route_id} returned ${h.preview?.dataLength ?? h.preview?.length ?? 'data'} in ${h.ms}ms`
-        : `${h.route_id} failed: ${h.error}`;
-      addEvent('hop', line, h.query && Object.keys(h.query).length ? `query ${JSON.stringify(h.query)}` : null, h.ok ? 'good' : 'bad');
+    case 'stage': $('runhint').textContent = ev.message; break;
+    case 'plan': $('runhint').textContent = `${ev.workflow.title} · ${ev.steps.length} operations`; break;
+    case 'op-start': timelineStart(ev.op); break;
+    case 'op-result': timelineResult(ev); break;
+    case 'answer': break;
+    case 'gate': break;
+    case 'done': {
+      renderAnswer(ev.trace.answer, ev.trace);
+      historyAdd(ev.trace.command, ev.trace.workflow?.title || null);
+      fetch('/api/audit?limit=5').then(r => r.json()).then(d => renderAudit(d.entries || [])).catch(() => {});
+      $('runhint').textContent = `Ran ${ev.trace.ops.length} operation${ev.trace.ops.length === 1 ? '' : 's'} in ${ev.trace.ms} ms.`;
       break;
     }
-    case 'fallback':
-      addEvent('fallback', `${ev.from} fell through`, ev.why, 'bad');
-      break;
-    case 'unresolved':
-      addEvent('unresolved', `nothing could answer: ${ev.need}`, null, 'bad');
-      break;
-    case 'error':
-      addEvent('error', `run failed: ${ev.message}`, null, 'bad');
-      break;
-    case 'done':
-      renderDone(ev.trace);
-      break;
+    case 'error': $('runhint').textContent = `Run failed: ${ev.message}`; break;
+    default: break;
   }
-}
-
-function renderDone(trace) {
-  $('answer-text').textContent = trace.answer || '(no answer)';
-  const gate = $('gate');
-  if (!trace.gate) {
-    gate.className = 'gate';
-    gate.textContent = '';
-  } else if (trace.gate.ok) {
-    gate.className = 'gate good';
-    gate.textContent = `every number in the answer appears in the evidence (${trace.gate.numbers.length} checked)`;
-  } else {
-    gate.className = 'gate bad';
-    gate.textContent = `unsupported number(s) in the answer: ${trace.gate.unsupported.join(', ')} - the answer is shown as written`;
-  }
-
-  const table = $('sources');
-  table.replaceChildren();
-  const head = el('tr');
-  ['#', 'service', 'route', 'ms'].forEach(h => head.append(el('th', { text: h })));
-  table.append(head);
-  (trace.lines || []).forEach(line => {
-    const hop = trace.hops.find(h => h.route_id === line.route) || {};
-    const tr = el('tr');
-    tr.append(el('td', { text: String(line.cite) }));
-    tr.append(el('td', { text: line.provider }));
-    tr.append(el('td', { text: line.route }));
-    tr.append(el('td', { text: String(hop.ms ?? '-') }));
-    table.append(tr);
-  });
-  $('status').textContent = `done in ${(trace.ms / 1000).toFixed(1)}s across ${trace.providers.length} service(s)`;
 }
 
 async function start() {
-  const goal = $('goal').value.trim();
-  if (!goal) return;
+  const command = $('command').value.trim();
+  if (!command || running) return;
+  running = true;
   $('run').disabled = true;
-  $('status').textContent = 'starting...';
-  $('events').replaceChildren();
-  $('answer-text').textContent = '';
-  $('gate').textContent = '';
-  $('sources').replaceChildren();
-  $('output').hidden = false;
-
+  resetTimeline();
+  $('result').hidden = true;
+  $('empty').hidden = false;
+  $('runhint').textContent = 'matching the instruction to a workflow…';
   try {
-    const res = await fetch('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ goal }) });
-    const { id, error } = await res.json();
-    if (!res.ok || !id) throw new Error(error || 'could not start the run');
-    const es = new EventSource(`/api/run/${id}/events`);
+    const res = await fetch('/api/accounting/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ command }) });
+    const data = await res.json();
+    if (!res.ok || !data.id) throw new Error(data.error || 'could not start');
+    const es = new EventSource(`/api/accounting/run/${data.id}/events`);
     es.onmessage = m => { try { handle(JSON.parse(m.data)); } catch {} };
-    es.addEventListener('end', () => { es.close(); $('run').disabled = false; });
-    es.onerror = () => { es.close(); $('run').disabled = false; };
+    es.addEventListener('end', () => { es.close(); running = false; $('run').disabled = false; });
+    es.onerror = () => { es.close(); running = false; $('run').disabled = false; };
   } catch (e) {
-    $('status').textContent = 'error: ' + e.message;
+    $('runhint').textContent = `Could not start: ${e.message}`;
+    running = false;
     $('run').disabled = false;
   }
 }
 
 async function boot() {
-  const ex = $('examples');
-  for (const g of EXAMPLES) {
-    const b = el('button', { text: g });
-    b.addEventListener('click', () => { $('goal').value = g; });
-    ex.append(b);
-  }
   $('run').addEventListener('click', start);
+  $('command').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); start(); }
+  });
+  renderHistory();
   try {
-    const r = await fetch('/api/catalogue');
-    if (!r.ok) throw new Error('no api');
-    const c = await r.json();
-    $('catalogue').textContent = `${c.providers} providers · ${c.categories} categories · ${c.routes.managed + c.routes.public + c.routes.instant} routes callable (${c.routes.managed} credential-managed)`;
+    const [status, wf] = await Promise.all([
+      fetch('/api/status').then(r => r.json()),
+      fetch('/api/workflows').then(r => r.json()),
+    ]);
+    setStatus(status);
+    renderWorkflows(wf.workflows || []);
+
+    // Deep links: ?run=<workflow id> runs it, ?trace=<run id> replays a finished run.
+    const params = new URLSearchParams(location.search);
+    const traceId = params.get('trace');
+    const runId = params.get('run');
+    if (traceId) {
+      const res = await fetch(`/api/accounting/run/${traceId}`);
+      const data = await res.json();
+      if (data.trace) {
+        resetTimeline();
+        for (const op of data.trace.ops) { timelineStart(op.op); timelineResult({ ...op, preview: op.preview || [] }); }
+        $('command').value = data.trace.command;
+        renderAnswer(data.trace.answer, data.trace);
+        $('runhint').textContent = `Replay of a finished run · ${data.trace.ops.length} operations in ${data.trace.ms} ms.`;
+      }
+    } else if (runId) {
+      const w = (wf.workflows || []).find(x => x.id === runId);
+      if (w) { $('command').value = w.command; start(); }
+    }
   } catch {
-    // Static copy (GitHub Pages): no server behind the page, so point at the recorded runs.
-    $('catalogue').textContent = 'static copy · live runs need the server: node server.mjs';
+    $('tally-state').textContent = 'TallyPrime · not connected';
+    $('data-state').textContent = 'Data · unavailable';
+    $('runhint').textContent = 'This page needs the server: run node server.mjs and open localhost:8000.';
     $('run').disabled = true;
-    $('status').textContent = 'This page is the static copy. Run `node server.mjs` and open localhost:8000 to start a run here.';
-    const note = el('p', { class: 'hint' });
-    note.append(document.createTextNode('Two recorded runs, no server needed: '));
-    const a1 = el('a', { href: 'runs/weather-bengaluru.html', text: 'weather in Bengaluru + Wikipedia' });
-    const a2 = el('a', { href: 'runs/currency-euro.html', text: 'EUR to INR + Wikipedia' });
-    note.append(a1, document.createTextNode(' · '), a2);
-    $('status').after(note);
   }
+  fetch('/api/audit?limit=5').then(r => r.json()).then(d => renderAudit(d.entries || [])).catch(() => {});
+  seedHistory();
+}
+
+// the history rail is per-browser; on a fresh browser seed it from the server's real audit trail
+async function seedHistory() {
+  if (JSON.parse(localStorage.getItem('sb-history') || '[]').length) return;
+  try {
+    const d = await (await fetch('/api/audit?limit=6')).json();
+    const list = (d.entries || []).map(e => ({ command: e.command, workflow: e.workflow?.title || null, at: Date.parse(e.at) || Date.now() }));
+    if (!list.length) return;
+    localStorage.setItem('sb-history', JSON.stringify(list.slice(0, 8)));
+    renderHistory();
+  } catch {}
 }
 
 boot();

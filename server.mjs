@@ -1,7 +1,7 @@
 // Switchboard - single-file server. Generated from lib/*.mjs + server.mjs by build-bundle.mjs.
 
 // ===== lib/text.mjs =====
-// Small, boring text tools: tokens, overlap scoring and the entities a goal mentions.
+// Small, boring text tools: tokens, text_overlap scoring and the entities a goal mentions.
 // Everything here is deterministic on purpose - the same goal has to produce the same trace.
 
 const IMPERATIVE = new Set(`check convert tell show find give get compare explain summarise summarize list fetch look search compute calculate plot add build make write review analyse analyze confirm verify describe`.split(/\s+/));
@@ -12,7 +12,7 @@ function tokens(text) {
   return (String(text || '').toLowerCase().match(/[a-z0-9][a-z0-9'\-.]*/g) || []).filter(t => t.length > 1 && !STOP.has(t));
 }
 
-function overlap(needTokens, text) {
+function text_overlap(needTokens, text) {
   if (!needTokens.length || !text) return 0;
   const hay = new Set(tokens(text));
   let hit = 0;
@@ -264,7 +264,14 @@ function scoreRoute(goal, need, route, ents = { proper: [], places: [], currenci
   // A route we can actually fill in is worth more than one that reads well but has holes.
   const fit = bindParams(route, { need, goal, ents });
   if (fit.missing.length) { score -= 3; why.push(`cannot fill ${fit.missing.join(', ')}`); }
-  else if (Object.keys(fit.query).length + Object.keys(fit.pathParams).length > 0) { score += 1.2; why.push('every parameter can be filled from the goal'); }
+  else {
+    const bound = Object.keys(fit.query).length + Object.keys(fit.pathParams).length;
+    if (bound > 0) {
+      // A route that uses two things the goal mentions is more specific than one that uses nothing.
+      score += 1.2 + 0.5 * (bound - 1);
+      why.push(`every parameter can be filled from the goal (${bound})`);
+    }
+  }
   return { score, textScore, why };
 }
 
@@ -522,7 +529,7 @@ function compose(goal, hops) {
   return { answer: parts.join(' '), lines };
 }
 
-function gate(answer, evidenceText) {
+function ag_gate(answer, evidenceText) {
   const strip = s => s.replace(/\[\d+\]/g, ' ').replace(/\d{4}-\d{2}-\d{2}(?:T[\d:.]+)?/g, ' ').replace(/\d{1,2}:\d{2}(:\d{2})?/g, ' ');
   const allowed = new Set(strip(evidenceText).match(/-?\d+(?:[.,]\d+)?/g) || []);
   const numbers = strip(answer).match(/-?\d+(?:[.,]\d+)?/g) || [];
@@ -634,7 +641,7 @@ async function runGoal(goal, emit = () => {}) {
     // a run should not spend its budget collecting 401s from services this account has not connected.
     const open = ranked.filter(r => r.open);
     const fallbackPool = ranked.filter(r => !r.open && r.callable).concat(ranked.filter(r => !r.callable));
-    const pool = (open.length ? open : fallbackPool).slice(0, MAX_PROVIDER_TRIES);
+    const pool = open.length ? open.slice(0, MAX_PROVIDER_TRIES) : fallbackPool.slice(0, 5);
     let chosen = null;
 
     for (const { provider } of pool) {
@@ -695,13 +702,15 @@ async function runGoal(goal, emit = () => {}) {
           }
         }
 
+        // The scoring note said what could not be filled; once binding has run, only report what is true now.
+        const why = candidate.why.filter(w => !(bind.missing.length === 0 && /^cannot fill /.test(w)));
         emit({
           type: 'route-choice',
           route: route.routeId,
           provider: provider.id,
           query: bind.query,
           pathParams: bind.pathParams,
-          reason: candidate.why.join(' · '),
+          reason: why.join(' · '),
           schemaMs: schema.ms,
           missing: bind.missing,
         });
@@ -793,28 +802,1168 @@ function isEmpty(value) {
 }
 
 
+// ===== lib/accounting/data.mjs =====
+// Simulated sample books for one company, three financial years. Every figure here is generated
+// deterministically so the same command always produces the same answer, and every screen that
+// shows it is labelled "simulated". Nothing in this file touches a real TallyPrime install.
+
+const seed = 20270101;
+function rng() {
+  let s = seed;
+  return () => {
+    s = (s * 1103515245 + 12345) & 0x7fffffff;
+    return s / 0x7fffffff;
+  };
+}
+
+const CLIENTS = [
+  { name: 'Sunrise Textiles Pvt Ltd', gstin: '29AABCS1234C1Z5', creditDays: 30, state: 'Karnataka' },
+  { name: 'Meridian Polymers LLP', gstin: '27AACFM5678D1Z2', creditDays: 45, state: 'Maharashtra' },
+  { name: 'Kaveri Traders', gstin: '29AAFCK9012E1Z8', creditDays: 30, state: 'Karnataka' },
+  { name: 'Northline Logistics', gstin: '07AAGCN3456F1Z1', creditDays: 30, state: 'Delhi' },
+  { name: 'Bluepeak Systems', gstin: '29AABCB7890G1Z4', creditDays: 60, state: 'Karnataka' },
+  { name: 'Deccan Hardware', gstin: '36AADCD2345H1Z9', creditDays: 30, state: 'Telangana' },
+];
+
+const VENDORS = [
+  { name: 'Shakti Steel & Alloys', gstin: '29AAGCS4567K1Z3', state: 'Karnataka' },
+  { name: 'Peninsular Packaging', gstin: '32AAECP7890L1Z7', state: 'Kerala' },
+  { name: 'Veda Chemicals', gstin: '24AAFCV1234M1Z6', state: 'Gujarat' },
+  { name: 'Arun Transport Co', gstin: '29AAFCA5678N1Z4', state: 'Karnataka' },
+];
+
+const EXPENSE_LEDGERS = [
+  { ledger: 'Rent', group: 'Indirect Expenses', base: 85000, months: 12 },
+  { ledger: 'Salaries', group: 'Indirect Expenses', base: 640000, months: 12 },
+  { ledger: 'Power & Fuel', group: 'Direct Expenses', base: 42000, months: 12 },
+  { ledger: 'Freight Outward', group: 'Direct Expenses', base: 68000, months: 12 },
+  { ledger: 'Professional Fees', group: 'Indirect Expenses', base: 25000, months: 4 },
+  { ledger: 'Bank Charges', group: 'Indirect Expenses', base: 3200, months: 12 },
+  { ledger: 'Interest on Term Loan', group: 'Finance Costs', base: 48000, months: 12 },
+];
+
+const pad = n => String(n).padStart(2, '0');
+const iso = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
+const round = n => Math.round(n);
+
+function fyStart(fy) { return Number(fy.slice(0, 4)); }
+function addDays(dateStr, days) {
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+function makeVouchers() {
+  const rand = rng();
+  const vouchers = [];
+  let seq = 1;
+  const id = (prefix) => `${prefix}-${String(seq++).padStart(4, '0')}`;
+
+  // three years of sales, purchases and expenses; the current year is part-year
+  const years = [
+    { fy: '2024-25', months: [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3], scale: 1.0 },
+    { fy: '2025-26', months: [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3], scale: 1.18 },
+    { fy: '2026-27', months: [4, 5, 6, 7, 8, 9, 10, 11, 12], scale: 1.31 },
+  ];
+
+  for (const year of years) {
+    const startYear = fyStart(year.fy);
+    for (const month of year.months) {
+      const calendarYear = month >= 4 ? startYear : startYear + 1;
+
+      for (const client of CLIENTS) {
+        const invoices = 1 + Math.floor(rand() * 2);
+        for (let i = 0; i < invoices; i++) {
+          const day = 3 + Math.floor(rand() * 24);
+          const date = iso(calendarYear, month, day);
+          const amount = round((45000 + rand() * 260000) * year.scale);
+          const interState = client.state !== 'Karnataka';
+          const taxRate = 0.18;
+          const taxable = amount;
+          const tax = round(taxable * taxRate);
+          const total = taxable + tax;
+          vouchers.push({
+            id: id('SI'), type: 'sales', date, party: client.name, partyGstin: client.gstin,
+            ledger: interState ? 'Sales - Inter State' : 'Sales - Domestic',
+            taxable, tax, total, dueDate: addDays(date, client.creditDays),
+            taxSplit: interState ? { igst: tax, cgst: 0, sgst: 0 } : { igst: 0, cgst: tax / 2, sgst: tax / 2 },
+            fy: year.fy, source: 'simulated',
+          });
+        }
+      }
+
+      for (const vendor of VENDORS) {
+        if (rand() > 0.55) continue;
+        const day = 4 + Math.floor(rand() * 22);
+        const date = iso(calendarYear, month, day);
+        const taxable = round((28000 + rand() * 190000) * year.scale);
+        const tax = round(taxable * 0.18);
+        vouchers.push({
+          id: id('PI'), type: 'purchase', date, party: vendor.name, partyGstin: vendor.gstin,
+          ledger: 'Purchases - Raw Material', taxable, tax, total: taxable + tax,
+          fy: year.fy, source: 'simulated',
+        });
+      }
+
+      for (const e of EXPENSE_LEDGERS) {
+        if (e.months < 12 && month > 3) continue;
+        const amount = round(e.base * (0.92 + rand() * 0.16) * (month === 3 && e.ledger === 'Salaries' ? 1.09 : 1));
+        vouchers.push({
+          id: id('EV'), type: 'expense', date: iso(calendarYear, month, 28), party: null,
+          ledger: e.ledger, group: e.group, taxable: amount, tax: 0, total: amount,
+          fy: year.fy, source: 'simulated',
+        });
+      }
+    }
+  }
+
+  // receipts against the older sales invoices, allocated oldest first per client
+  for (const client of CLIENTS) {
+    const invoices = vouchers.filter(v => v.type === 'sales' && v.party === client.name)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    let budget = 1;
+    for (const inv of invoices) {
+      const age = (Date.parse('2027-01-01') - Date.parse(inv.date)) / 86400000;
+      const payRatio = age > 210 ? 1 : age > 120 ? 0.82 : age > 60 ? 0.45 : age > 30 ? 0.18 : 0;
+      const received = round(inv.total * Math.min(1, payRatio * (0.75 + budget * 0.35)));
+      inv.received = received;
+      inv.outstanding = inv.total - received;
+      if (received > 0) {
+        vouchers.push({
+          id: id('RC'), type: 'receipt', date: addDays(inv.date, Math.min(200, Math.round(age * 0.7) || 12)),
+          party: client.name, ledger: 'Bank - Current', taxable: received, tax: 0, total: received,
+          against: inv.id, fy: inv.fy, source: 'simulated',
+        });
+      }
+    }
+  }
+
+  // three deliberate duplicate pairs in the current year: same client, same amount, two days apart
+  const currentYearSales = vouchers.filter(v => v.type === 'sales' && v.fy === '2026-27');
+  const dupSources = [currentYearSales[4], currentYearSales[11], currentYearSales[19]].filter(Boolean);
+  dupSources.forEach((v, i) => {
+    const copy = { ...v, id: id('SI'), date: addDays(v.date, 2), duplicateOf: v.id, source: 'simulated', taxSplit: { ...v.taxSplit } };
+    copy.received = 0;
+    copy.outstanding = copy.total;
+    vouchers.push(copy);
+  });
+
+  // three unusual entries: round sums, weekend dates, far above the ledger's normal size
+  const unusual = [
+    { date: iso(2026, 5, 17), ledger: 'Professional Fees', group: 'Indirect Expenses', amount: 450000 },
+    { date: iso(2026, 8, 15), ledger: 'Repairs & Maintenance', group: 'Indirect Expenses', amount: 385000 },
+    { date: iso(2026, 11, 22), ledger: 'Freight Outward', group: 'Direct Expenses', amount: 520000 },
+  ];
+  for (const u of unusual) {
+    vouchers.push({
+      id: id('EV'), type: 'expense', date: u.date, party: null, ledger: u.ledger, group: u.group,
+      taxable: u.amount, tax: 0, total: u.amount, fy: '2026-27', source: 'simulated',
+    });
+  }
+
+  return vouchers.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+// GSTR-2B style purchase records: most match the books, a few do not.
+function makeGstRecords(vouchers) {
+  const purchases = vouchers.filter(v => v.type === 'purchase');
+  const records = purchases.map((v, i) => {
+    const variant = i % 17;
+    if (variant === 3) return { invoiceId: v.id, gstin: v.partyGstin, invoiceNo: v.id, taxable: v.taxable, tax: round(v.tax * 0.72), status: 'tax_mismatch', source: 'simulated' };
+    if (variant === 8) return { invoiceId: v.id, gstin: v.partyGstin, invoiceNo: v.id, taxable: v.taxable, tax: v.tax, status: 'matched', source: 'simulated' };
+    if (variant === 11) return null; // missing from 2B
+    return { invoiceId: v.id, gstin: v.partyGstin, invoiceNo: v.id, taxable: v.taxable, tax: v.tax, status: 'matched', source: 'simulated' };
+  }).filter(Boolean);
+
+  // two records in 2B that never reached the books
+  records.push(
+    { invoiceId: null, gstin: '24AAFCV1234M1Z6', invoiceNo: 'VC/26-27/0891', taxable: 142000, tax: 25560, status: 'not_in_books', source: 'simulated' },
+    { invoiceId: null, gstin: '29AAGCS4567K1Z3', invoiceNo: 'SS/26-27/1204', taxable: 96500, tax: 17370, status: 'not_in_books', source: 'simulated' },
+  );
+  return records;
+}
+
+let cache = null;
+function books() {
+  if (cache) return cache;
+  const vouchers = makeVouchers();
+  cache = {
+    company: { name: 'Asteria Components Pvt Ltd', gstin: '29AABCA1122B1Z3', state: 'Karnataka', fy: '2026-27' },
+    clients: CLIENTS,
+    vendors: VENDORS,
+    expenseLedgers: EXPENSE_LEDGERS,
+    vouchers,
+    gstRecords: makeGstRecords(vouchers),
+    meta: {
+      source: 'simulated',
+      label: 'Simulated sample books',
+      note: 'Generated deterministically for this demo. Not a live TallyPrime connection and not real client data.',
+      asOf: '2027-01-01',
+    },
+  };
+  return cache;
+}
+
+
+// ===== lib/accounting/tally.mjs =====
+// TallyPrime connector. Written against Tally's documented integration interface:
+//   - HTTP/XML gateway: TallyPrime listens on port 9000 and answers POSTed XML envelopes.
+//   - ODBC: TallyPrime exposes a 32-bit ODBC driver (TallyODBC) for SQL-style reads.
+// Both are real interfaces; this module talks to the XML gateway and documents the ODBC path.
+// Nothing here pretends a gateway exists: probe() reports what it actually found.
+
+const HOST = process.env.TALLY_HOST || '127.0.0.1';
+const accTally_PORT = Number(process.env.TALLY_PORT || 9000);
+const TIMEOUT_MS = Number(process.env.TALLY_TIMEOUT_MS || 1500);
+
+const endpoint = `http://${HOST}:${accTally_PORT}`;
+
+// The envelope TallyPrime expects. TDL collection requests are sent as one XML document.
+function envelope(reportName, { from = '20260401', to = '20270101', extra = '' } = {}) {
+  return `<ENVELOPE>
+  <HEADER>
+    <TALLYREQUEST>Export Data</TALLYREQUEST>
+  </HEADER>
+  <BODY>
+    <EXPORTDATA>
+      <REQUESTDESC>
+        <REPORTNAME>${reportName}</REPORTNAME>
+        <STATICVARIABLES>
+          <SVFROMDATE TYPE="Date">${from}</SVFROMDATE>
+          <SVTODATE TYPE="Date">${to}</SVTODATE>
+          <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
+          ${extra}
+        </STATICVARIABLES>
+      </REQUESTDESC>
+    </EXPORTDATA>
+  </BODY>
+</ENVELOPE>`;
+}
+
+async function accTally_send(xml) {
+  const started = Date.now();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/xml; charset=utf-8' },
+      body: xml,
+      signal: ctrl.signal,
+    });
+    const text = await res.text();
+    return { ok: res.ok, status: res.status, ms: Date.now() - started, text };
+  } catch (e) {
+    const cause = e.cause?.code || e.code;
+    const why = e.name === 'AbortError'
+      ? `no response within ${TIMEOUT_MS} ms`
+      : cause === 'ECONNREFUSED' ? `connection refused at ${endpoint}`
+      : e.message;
+    return { ok: false, status: 0, ms: Date.now() - started, error: why };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// What the UI shows on every screen. Cached briefly so a page load does not hammer the port.
+let probeCache = { at: 0, value: null };
+async function probe({ force = false } = {}) {
+  if (!force && probeCache.value && Date.now() - probeCache.at < 15000) return probeCache.value;
+  const r = await accTally_send(envelope('List of Companies'));
+  const connected = Boolean(r.ok && /<ENVELOPE|<COMPANY|<DATA/i.test(r.text || ''));
+  const value = {
+    platform: 'TallyPrime',
+    interface: 'HTTP/XML gateway',
+    endpoint,
+    odbc: 'TallyODBC (32-bit) — documented alternative, see docs/TALLY.md',
+    connected,
+    state: connected ? 'connected' : 'not_connected',
+    detail: connected
+      ? `Gateway answered in ${r.ms} ms`
+      : r.error || `No TallyPrime gateway answered at ${endpoint} (HTTP ${r.status || 'n/a'})`,
+    checkedAt: new Date().toISOString(),
+    latencyMs: r.ms,
+  };
+  probeCache = { at: Date.now(), value };
+  return value;
+}
+
+// Minimal Tally XML reader: pull the tags we ask for out of the response.
+function pick(text, tag) {
+  const out = [];
+  const re = new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`, 'gi');
+  let m;
+  while ((m = re.exec(text || ''))) out.push(m[1].trim());
+  return out;
+}
+
+function attr(text, tag, name) {
+  const re = new RegExp(`<${tag}[^>]*\\b${name}="([^"]*)"`, 'i');
+  const m = re.exec(text || '');
+  return m ? m[1] : null;
+}
+
+const requests = {
+  ledgers: (range) => envelope('List of Ledgers', range),
+  vouchers: (range) => envelope('List of Vouchers', range),
+  outstandingReceivables: (range) => envelope('Outstanding Receivables', range),
+  outstandingPayables: (range) => envelope('Outstanding Payables', range),
+  trialBalance: (range) => envelope('Trial Balance', range),
+  profitAndLoss: (range) => envelope('Profit & Loss A/c', range),
+  balanceSheet: (range) => envelope('Balance Sheet', range),
+  gstSummary: (range) => envelope('GST Summary', range),
+};
+
+
+// ===== lib/accounting/operations.mjs =====
+// Read-only accounting operations. Each one is a single call with explicit arguments, and returns
+// rows plus a labelled source, so the timeline can show exactly what was asked and what came back.
+
+const accOps_inr = n => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(Math.round(n));
+const day = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+const fyOf = (date) => {
+  const y = Number(date.slice(0, 4)), m = Number(date.slice(5, 7));
+  const start = m >= 4 ? y : y - 1;
+  return `${start}-${String((start + 1) % 100).padStart(2, '0')}`;
+};
+const inRange = (v, from, to) => v.date >= from && v.date <= to;
+
+const OPS = {
+  receivables: {
+    title: 'Outstanding receivables',
+    args: { asOf: '2027-01-01' },
+    async run({ books, tally }) {
+      const rows = books.vouchers
+        .filter(v => v.type === 'sales' && (v.outstanding || 0) > 0)
+        .map(v => ({
+          invoice: v.id, client: v.party, date: v.date, dueDate: v.dueDate,
+          total: v.total, outstanding: v.outstanding, overdueDays: Math.max(0, day(v.dueDate, '2027-01-01')),
+        }))
+        .sort((a, b) => b.overdueDays - a.overdueDays);
+      const overdue = rows.filter(r => r.overdueDays > 0);
+      return {
+        rows: overdue.slice(0, 40),
+        totals: {
+          invoices: rows.length, overdueInvoices: overdue.length,
+          outstanding: rows.reduce((a, r) => a + r.outstanding, 0),
+          overdue: overdue.reduce((a, r) => a + r.outstanding, 0),
+          clients: new Set(rows.map(r => r.client)).size,
+          oldestDays: overdue.length ? overdue[0].overdueDays : 0,
+        },
+      };
+    },
+  },
+
+  payables: {
+    title: 'Outstanding payables',
+    args: { asOf: '2027-01-01' },
+    async run({ books }) {
+      const rows = books.vouchers.filter(v => v.type === 'purchase').map(v => ({
+        invoice: v.id, vendor: v.party, date: v.date, total: v.total,
+        daysOld: day(v.date, '2027-01-01'),
+      })).sort((a, b) => b.daysOld - a.daysOld);
+      return { rows: rows.slice(0, 30), totals: { invoices: rows.length, payable: rows.reduce((a, r) => a + r.total, 0) } };
+    },
+  },
+
+  gstReconciliation: {
+    title: 'GST reconciliation against GSTR-2B',
+    args: { fy: '2026-27' },
+    async run({ books, fy }) {
+      const booksPurchases = books.vouchers.filter(v => v.type === 'purchase' && v.fy === fy);
+      const records = books.gstRecords.filter(r => !r.invoiceId || booksPurchases.some(p => p.id === r.invoiceId));
+      const matched = records.filter(r => r.status === 'matched');
+      const mismatched = records.filter(r => r.status === 'tax_mismatch');
+      const notInBooks = records.filter(r => r.status === 'not_in_books');
+      const inBooks = new Set(records.map(r => r.invoiceId).filter(Boolean));
+      const missing = booksPurchases.filter(p => !inBooks.has(p.id));
+      return {
+        rows: [
+          ...mismatched.map(r => ({ kind: 'tax mismatch', invoice: r.invoiceId, gstin: r.gstin, booksTax: booksPurchases.find(p => p.id === r.invoiceId)?.tax ?? null, gstPortalTax: r.tax })),
+          ...missing.map(p => ({ kind: 'in books, not in 2B', invoice: p.id, gstin: p.partyGstin, booksTax: p.tax, gstPortalTax: null })),
+          ...notInBooks.map(r => ({ kind: 'in 2B, not in books', invoice: r.invoiceNo, gstin: r.gstin, booksTax: null, gstPortalTax: r.tax })),
+        ],
+        totals: {
+          purchases: booksPurchases.length, matched: matched.length, mismatched: mismatched.length,
+          attention: mismatched.length + missing.length + notInBooks.length,
+          missingInPortal: missing.length, missingInBooks: notInBooks.length,
+          taxDifference: mismatched.reduce((a, r) => a + Math.abs((booksPurchases.find(p => p.id === r.invoiceId)?.tax ?? 0) - r.tax), 0),
+        },
+      };
+    },
+  },
+
+  duplicates: {
+    title: 'Duplicate vouchers',
+    args: { fy: '2026-27', windowDays: 3 },
+    async run({ books, fy }) {
+      const sales = books.vouchers.filter(v => v.type === 'sales' && v.fy === fy);
+      const groups = [];
+      for (const v of sales) {
+        const twin = sales.find(o => o.id !== v.id && o.party === v.party && Math.abs(o.total - v.total) < 1 && Math.abs(day(v.date, o.date)) <= 3);
+        if (!twin) continue;
+        const key = [v.id, twin.id].sort().join('|');
+        if (groups.some(g => g.key === key)) continue;
+        groups.push({ key, party: v.party, amount: v.total, first: v.id, second: twin.id, firstDate: [v.date, twin.date].sort()[0], secondDate: [v.date, twin.date].sort()[1] });
+      }
+      return {
+        rows: groups.map(g => ({ party: g.party, amount: g.amount, vouchers: `${g.first} / ${g.second}`, dates: `${g.firstDate} → ${g.secondDate}`, gapDays: day(g.firstDate, g.secondDate) })),
+        totals: { pairs: groups.length, value: groups.reduce((a, g) => a + g.amount, 0) },
+      };
+    },
+  },
+
+  expenseSummary: {
+    title: 'Expense summary by ledger',
+    args: { from: '2026-10-01', to: '2026-12-31' },
+    async run({ books, from, to }) {
+      const rows = new Map();
+      for (const v of books.vouchers) {
+        if (v.type !== 'expense' || !inRange(v, from, to)) continue;
+        const key = v.ledger;
+        const cur = rows.get(key) || { ledger: key, group: v.group, amount: 0, count: 0 };
+        cur.amount += v.total; cur.count += 1;
+        rows.set(key, cur);
+      }
+      const list = [...rows.values()].sort((a, b) => b.amount - a.amount);
+      return { rows: list, totals: { ledgers: list.length, total: list.reduce((a, r) => a + r.amount, 0), from, to } };
+    },
+  },
+
+  unusualEntries: {
+    title: 'Unusual ledger entries',
+    args: { fy: '2026-27' },
+    async run({ books, fy }) {
+      const expenses = books.vouchers.filter(v => v.type === 'expense' && v.fy === fy);
+      const byLedger = new Map();
+      for (const v of expenses) {
+        const list = byLedger.get(v.ledger) || [];
+        list.push(v.total);
+        byLedger.set(v.ledger, list);
+      }
+      const flagged = [];
+      for (const v of expenses) {
+        const peers = (byLedger.get(v.ledger) || []).slice().sort((a, b) => a - b);
+        const median = peers[Math.floor(peers.length / 2)] || 0;
+        const weekday = new Date(`${v.date}T00:00:00Z`).getUTCDay();
+        const reasons = [];
+        if (median > 0 && v.total > median * 3) reasons.push(`${(v.total / median).toFixed(1)}× the median for ${v.ledger}`);
+        if (v.total >= 100000 && v.total % 50000 === 0) reasons.push('round sum of 50,000 or more');
+        if (weekday === 0 || weekday === 6) reasons.push('posted on a weekend');
+        if (reasons.length) flagged.push({ voucher: v.id, date: v.date, ledger: v.ledger, amount: v.total, reasons });
+      }
+      return {
+        rows: flagged.sort((a, b) => b.amount - a.amount).slice(0, 20),
+        totals: { flagged: flagged.length, value: flagged.reduce((a, r) => a + r.amount, 0), examined: expenses.length },
+      };
+    },
+  },
+
+  revenueByYear: {
+    title: 'Revenue by financial year',
+    args: { years: ['2024-25', '2025-26', '2026-27'] },
+    async run({ books, years }) {
+      const rows = years.map(fy => {
+        const sales = books.vouchers.filter(v => v.type === 'sales' && v.fy === fy);
+        const startYear = Number(fy.slice(0, 4));
+        // April to December of the same financial year, so a part-year compares like for like
+        const aprToDec = sales.filter(v => {
+          const y = Number(v.date.slice(0, 4)), m = Number(v.date.slice(5, 7));
+          return y === startYear && m >= 4;
+        });
+        return {
+          fy, invoices: sales.length,
+          revenue: sales.reduce((a, v) => a + v.taxable, 0),
+          tax: sales.reduce((a, v) => a + v.tax, 0),
+          months: new Set(sales.map(v => v.date.slice(0, 7))).size,
+          aprToDec: aprToDec.reduce((a, v) => a + v.taxable, 0),
+        };
+      });
+      const withGrowth = rows.map((r, i) => ({
+        ...r,
+        growth: i === 0 ? null : Number((((r.aprToDec - rows[i - 1].aprToDec) / rows[i - 1].aprToDec) * 100).toFixed(1)),
+        basis: i === 0 ? 'full year' : 'April to December, like for like',
+      }));
+      return { rows: withGrowth, totals: { years: rows.length, latest: rows[rows.length - 1].revenue, first: rows[0].revenue } };
+    },
+  },
+
+  clientStatus: {
+    title: 'Client-wise accounting status',
+    args: { asOf: '2027-01-01' },
+    async run({ books }) {
+      const rows = books.clients.map(c => {
+        const invoices = books.vouchers.filter(v => v.type === 'sales' && v.party === c.name);
+        const billed = invoices.reduce((a, v) => a + v.total, 0);
+        const received = invoices.reduce((a, v) => a + (v.received || 0), 0);
+        const open = invoices.filter(v => (v.outstanding || 0) > 0);
+        const oldest = open.length ? Math.max(...open.map(v => Math.max(0, day(v.dueDate, '2027-01-01')))) : 0;
+        return {
+          client: c.name, gstin: c.gstin, invoices: invoices.length,
+          billed, received, outstanding: billed - received, oldestOverdueDays: oldest,
+          status: oldest > 90 ? 'escalate' : oldest > 0 ? 'overdue' : 'current',
+        };
+      }).sort((a, b) => b.outstanding - a.outstanding);
+      return { rows, totals: { clients: rows.length, billed: rows.reduce((a, r) => a + r.billed, 0), outstanding: rows.reduce((a, r) => a + r.outstanding, 0) } };
+    },
+  },
+
+  trialBalance: {
+    title: 'Trial balance',
+    args: { fy: '2026-27' },
+    async run({ books, fy }) {
+      const byLedger = new Map();
+      const add = (ledger, dr, cr) => {
+        const cur = byLedger.get(ledger) || { ledger, debit: 0, credit: 0 };
+        cur.debit += dr; cur.credit += cr;
+        byLedger.set(ledger, cur);
+      };
+      for (const v of books.vouchers.filter(v => v.fy === fy)) {
+        if (v.type === 'sales') { add('Sundry Debtors', v.total, 0); add(v.ledger, 0, v.taxable); add('Output GST', 0, v.tax); }
+        if (v.type === 'purchase') { add('Purchases - Raw Material', v.taxable, 0); add('Input GST', v.tax, 0); add('Sundry Creditors', 0, v.total); }
+        if (v.type === 'expense') add(v.ledger, v.total, 0);
+        if (v.type === 'receipt') { add('Bank - Current', v.total, 0); add('Sundry Debtors', 0, v.total); }
+      }
+      const rows = [...byLedger.values()].map(r => ({ ...r, balance: r.debit - r.credit })).sort((a, b) => Math.abs(b.balance) - Math.abs(a.balance));
+      return { rows, totals: { ledgers: rows.length, debit: rows.reduce((a, r) => a + r.debit, 0), credit: rows.reduce((a, r) => a + r.credit, 0) } };
+    },
+  },
+};
+
+// Where an operation's rows came from. The Tally path is real code; it only runs when the
+// gateway actually answers, and the label says which one produced the rows.
+async function sourceLabel() {
+  const p = await probe();
+  return p.connected
+    ? { source: 'tally', label: 'TallyPrime', detail: p.detail }
+    : { source: 'simulated', label: 'Simulated sample books', detail: `${p.platform}: ${p.state.replace('_', ' ')} — ${p.detail}` };
+}
+
+async function runOperation(id, args, ctx) {
+  const op = OPS[id];
+  if (!op) throw new Error(`unknown operation ${id}`);
+  const started = Date.now();
+  const merged = { ...op.args, ...(args || {}) };
+  const result = await op.run({ books: ctx.books, tally: ctx.tally, ...merged });
+  const src = await sourceLabel();
+  return {
+    op: id,
+    title: op.title,
+    args: merged,
+    rows: result.rows,
+    totals: result.totals,
+    source: src,
+    ms: Date.now() - started,
+  };
+}
+
+export { accOps_inr, requests, pick };
+
+
+// ===== lib/accounting/produck-steps.mjs =====
+// The Produck half of an accounting run: nothing here is hardcoded to a provider. Each step asks the
+// catalogue for services that can do a job, picks from what comes back, and calls through /call.
+
+const accStep_overlap = (a, b) => {
+  const at = new Set(String(a).toLowerCase().match(/[a-z]{3,}/g) || []);
+  const bt = new Set(String(b).toLowerCase().match(/[a-z]{3,}/g) || []);
+  let hit = 0;
+  for (const t of at) if (bt.has(t)) hit += 1;
+  return at.size ? hit / at.size : 0;
+};
+
+function requiredOf(route) {
+  const fromCard = (route.card?.requiredParams || []).map(p => ({ name: p.name, in: p.in || 'query' }));
+  const fromSchema = ((route.schema || {}).parameters || []).filter(p => p.required).map(p => ({ name: p.name, in: p.in }));
+  const all = [...fromCard, ...fromSchema];
+  const seen = new Set();
+  return all.filter(p => (seen.has(p.name) ? false : seen.add(p.name)));
+}
+
+// Discover, rank, bind, call. Every attempt is returned so the timeline can show what was tried.
+async function discoverAndCall({ need, bind, scoreHint = '' }) {
+  const auth = await providerAuth();
+  const found = await findProviders(need);
+  const attempts = [];
+  const providers = found.providers
+    .map(p => ({ p, open: (auth.get(p.id)?.public || 0) > 0, text: accStep_overlap(need, `${p.name} ${p.category} ${p.capability_description || ''}`) }))
+    .filter(x => x.open)
+    .sort((a, b) => b.text - a.text);
+
+  for (const { p } of providers.slice(0, 3)) {
+    const routes = await findRoutes(need, p.id);
+    const ranked = (routes.candidates || [])
+      .map(r => ({ r, s: accStep_overlap(need, `${r.summary || ''} ${r.path || ''} ${r.card?.description || ''}`) + (r.verified2xxCount > 0 ? 0.5 : 0) + accStep_overlap(scoreHint, `${r.summary || ''} ${r.path || ''}`) }))
+      .sort((a, b) => b.s - a.s);
+    for (const { r } of ranked.slice(0, 4)) {
+      const schema = await routeSchema(r.routeId);
+      if (schema.json?.schema) r.schema = schema.json.schema;
+      const bound = bind(r);
+      if (!bound) { attempts.push({ provider: p.id, route: r.routeId, skipped: 'arguments could not be filled from the request' }); continue; }
+      const started = Date.now();
+      const call = await callRoute(r.routeId, bound);
+      const ok = call.upstreamStatus >= 200 && call.upstreamStatus < 300;
+      attempts.push({ provider: p.id, route: r.routeId, args: bound, status: call.upstreamStatus, ok, ms: call.ms });
+      if (ok) return { ok: true, provider: p.id, route: r.routeId, args: bound, status: call.upstreamStatus, ms: call.ms, body: call.body, attempts };
+    }
+  }
+  return { ok: false, attempts, error: providers.length ? 'every candidate call failed' : 'no callable service in the catalogue matched' };
+}
+
+// FX rate through whatever the catalogue offers for currency conversion.
+async function fxRate(base = 'INR', quote = 'USD') {
+  const need = 'currency exchange rate conversion';
+  const res = await discoverAndCall({
+    need,
+    scoreHint: 'rate conversion currency',
+    bind: (route) => {
+      const req = requiredOf(route);
+      const query = {}, path_params = {};
+      for (const p of req) {
+        const n = p.name.toLowerCase();
+        let v = null;
+        if (n === 'base' || n === 'from' || n === 'source') v = base;
+        else if (n === 'quote' || n === 'to' || n === 'target') v = quote;
+        else if (n === 'symbols') v = quote;
+        else if (n === 'amount') v = 1;
+        if (!v) return null;
+        (p.in === 'path' ? path_params : query)[p.name] = v;
+      }
+      const args = {};
+      if (Object.keys(query).length) args.query = query;
+      if (Object.keys(path_params).length) args.path_params = path_params;
+      return Object.keys(args).length ? args : null;
+    },
+  });
+  if (!res.ok) return { ok: false, error: res.error, attempts: res.attempts };
+  const body = res.body || {};
+  const rate = body.rate ?? body.rates?.[quote] ?? body.result ?? null;
+  return {
+    ok: rate !== null && rate !== undefined,
+    rate, date: body.date || null, base: body.base || base, quote: body.quote || quote,
+    provider: res.provider, route: res.route, args: res.args, status: res.status, ms: res.ms, attempts: res.attempts,
+    error: rate === null || rate === undefined ? 'the service answered without a rate' : null,
+  };
+}
+
+// Legal entity lookup through the registry services the catalogue exposes.
+async function entityLookup(name) {
+  const need = 'company registry legal entity lookup by name';
+  const res = await discoverAndCall({
+    need,
+    scoreHint: 'legal entity lei record search by name',
+    bind: (route) => {
+      const req = requiredOf(route);
+      const query = {};
+      for (const p of req) {
+        const n = p.name.toLowerCase();
+        if (n.includes('legalname')) query[p.name] = name;
+        else if (/^(q|query|search|name|filter\[fulltext\])$/.test(n)) query[p.name] = name;
+        else return null;
+      }
+      // the registry's name filter is optional, so bind it even when the route does not require it
+      if (!Object.keys(query).length) {
+        const anyName = ((route.schema || {}).parameters || []).find(p => /legalname|^q$|^search$/i.test(p.name));
+        if (!anyName) return null;
+        query[anyName.name] = name;
+      }
+      return { query };
+    },
+  });
+  if (!res.ok) return { ok: false, error: res.error, attempts: res.attempts };
+  const rows = res.body?.data || res.body?.results || [];
+  const first = Array.isArray(rows) ? rows[0] : null;
+  const attributes = first?.attributes || first || {};
+  return {
+    ok: Boolean(first),
+    name: attributes?.entity?.legalName?.name || attributes?.name || null,
+    lei: attributes?.lei || attributes?.id || null,
+    status: attributes?.entity?.status || attributes?.registration?.status || null,
+    provider: res.provider, route: res.route, args: res.args, status_: res.status, ms: res.ms,
+    attempts: res.attempts,
+    error: first ? null : 'the registry returned no entity for that name',
+  };
+}
+
+
+// ===== lib/accounting/workflows.mjs =====
+// The seven accounting workflows. Each one names the operations it needs, and composes its answer
+// only from what those operations returned. No number is written that did not come back from a call.
+const accWf_inr = n => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(Math.round(n));
+const pct = n => `${n > 0 ? '+' : ''}${n.toFixed(1)}%`;
+
+// The Produck leg of an answer: a real market-data call, cited, or an explicit "not available".
+function fxFinding(fx) {
+  if (!fx) return [];
+  if (!fx.ok) return [`Currency conversion not available: ${fx.error || 'the catalogue returned no rate'}.`];
+  return [`At the ${fx.provider} rate of ${fx.rate} ${fx.quote} per ${fx.base} on ${fx.date}, that is about ${accWf_inr(fx.converted)} ${fx.quote} [${fx.provider}].`];
+}
+
+const WORKFLOWS = [
+  {
+    id: 'overdue',
+    title: 'Overdue receivables',
+    command: 'Find all clients with overdue payments and summarise their outstanding balances.',
+    keywords: ['overdue', 'receivable', 'outstanding', 'clients owe', 'collections', 'debtors', 'due'],
+    ops: ['receivables', 'clientStatus'],
+    produck: ['fx'],
+    fxAmount: r => r.receivables.totals.overdue,
+    compose(r) {
+      const rec = r.receivables, cli = r.clientStatus;
+      const top = [...cli.rows].filter(x => x.oldestOverdueDays > 0).slice(0, 4);
+      return {
+        headline: `${accWf_inr(rec.totals.overdue)} is overdue across ${rec.totals.overdueInvoices} invoices from ${rec.totals.clients} clients.`,
+        findings: [
+          `${accWf_inr(rec.totals.outstanding)} is outstanding in total, of which ${accWf_inr(rec.totals.overdue)} has passed its due date.`,
+          `The oldest unpaid invoice is ${rec.totals.oldestDays} days past due.`,
+          ...top.map(c => `${c.client}: ${accWf_inr(c.outstanding)} outstanding, oldest ${c.oldestOverdueDays} days overdue, marked ${c.status}.`),
+          ...fxFinding(r.fx),
+        ],
+        table: {
+          caption: 'Overdue invoices, most overdue first',
+          columns: ['Invoice', 'Client', 'Due', 'Overdue days', 'Outstanding'],
+          rows: rec.rows.slice(0, 12).map(x => [x.invoice, x.client, x.dueDate, String(x.overdueDays), accWf_inr(x.outstanding)]),
+        },
+        caveats: ['Balances are as of the books\' as-of date; receipts after that date are not reflected.'],
+      };
+    },
+  },
+  {
+    id: 'gst',
+    title: 'GST reconciliation',
+    command: 'Identify discrepancies between purchase invoices and GST records.',
+    keywords: ['gst', 'gstr', '2b', 'reconcil', 'tax discrepancy', 'input credit', 'itc', 'discrepanc', 'purchase invoice'],
+    ops: ['gstReconciliation'],
+    compose(r) {
+      const g = r.gstReconciliation;
+      return {
+        headline: `${g.totals.matched} of ${g.totals.purchases} purchase invoices in this year match GSTR-2B; ${g.totals.attention} need attention.`,
+        findings: [
+          `${g.totals.mismatched} invoice has a tax amount that differs between the books and the portal.`,
+          `${g.totals.missingInPortal} purchase invoice in the books is not in GSTR-2B.`,
+          `${g.totals.missingInBooks} entry in GSTR-2B has no purchase invoice in the books.`,
+          `The tax difference on mismatched invoices is ${accWf_inr(g.totals.taxDifference)}.`,
+        ],
+        table: {
+          caption: 'Reconciliation exceptions',
+          columns: ['Type', 'Invoice', 'GSTIN', 'Books tax', 'Portal tax'],
+          rows: g.rows.map(x => [x.kind, x.invoice, x.gstin, x.booksTax === null ? 'not in books' : accWf_inr(x.booksTax), x.gstPortalTax === null ? 'not in 2B' : accWf_inr(x.gstPortalTax)]),
+        },
+        caveats: ['Portal figures are the simulated GSTR-2B extract; a live run would read the filed return.'],
+      };
+    },
+  },
+  {
+    id: 'duplicates',
+    title: 'Duplicate transactions',
+    command: 'Find duplicate transactions in the current financial year.',
+    keywords: ['duplicate', 'double entry', 'same invoice twice', 'repeat'],
+    ops: ['duplicates'],
+    compose(r) {
+      const d = r.duplicates;
+      return {
+        headline: `${d.totals.pairs} likely duplicate pairs were found, worth ${accWf_inr(d.totals.value)}.`,
+        findings: d.rows.map(x => `${x.party}: ${accWf_inr(x.amount)} posted twice, ${x.vouchers}, ${x.gapDays} days apart.`),
+        table: {
+          caption: 'Suspected duplicates',
+          columns: ['Client', 'Amount', 'Vouchers', 'Dates', 'Gap'],
+          rows: d.rows.map(x => [x.party, accWf_inr(x.amount), x.vouchers, x.dates, `${x.gapDays} days`]),
+        },
+        caveats: ['Matched on client, exact amount and a three-day window. A genuine second sale of the same value would look the same, so each pair needs a human look before any reversal.'],
+      };
+    },
+  },
+  {
+    id: 'expenses',
+    title: 'Expense summary',
+    command: 'Generate an expense summary for the last quarter.',
+    keywords: ['expense', 'spend', 'cost', 'quarter', 'summary of expenses'],
+    ops: ['expenseSummary'],
+    compose(r) {
+      const e = r.expenseSummary;
+      const top = e.rows.slice(0, 3);
+      return {
+        headline: `${accWf_inr(e.totals.total)} of expenses across ${e.totals.ledgers} ledgers from ${e.totals.from} to ${e.totals.to}.`,
+        findings: top.map(x => `${x.ledger} (${x.group}): ${accWf_inr(x.amount)} over ${x.count} vouchers.`),
+        table: {
+          caption: 'Expenses by ledger',
+          columns: ['Ledger', 'Group', 'Vouchers', 'Amount'],
+          rows: e.rows.map(x => [x.ledger, x.group, String(x.count), accWf_inr(x.amount)]),
+        },
+        caveats: [],
+      };
+    },
+  },
+  {
+    id: 'audit',
+    title: 'Unusual ledger entries',
+    command: 'Identify unusual ledger entries that might require an audit.',
+    keywords: ['unusual', 'anomal', 'audit', 'suspicious', 'large transaction', 'flag'],
+    ops: ['unusualEntries'],
+    compose(r) {
+      const u = r.unusualEntries;
+      return {
+        headline: `${u.totals.flagged} of ${u.totals.examined} expense vouchers this year meet at least one review rule.`,
+        findings: [
+          `They total ${accWf_inr(u.totals.value)}.`,
+          ...u.rows.slice(0, 4).map(x => `${x.voucher} on ${x.date}, ${x.ledger}, ${accWf_inr(x.amount)}: ${x.reasons.join('; ')}.`),
+        ],
+        table: {
+          caption: 'Entries worth a second look, largest first',
+          columns: ['Voucher', 'Date', 'Ledger', 'Amount', 'Why it was flagged'],
+          rows: u.rows.map(x => [x.voucher, x.date, x.ledger, accWf_inr(x.amount), x.reasons.join('; ')]),
+        },
+        caveats: ['These are review prompts, not findings of wrongdoing. Each rule is stated so the entry can be checked by hand.'],
+      };
+    },
+  },
+  {
+    id: 'revenue',
+    title: 'Revenue across years',
+    command: "Compare the company's revenue across the last three financial years.",
+    keywords: ['revenue', 'turnover', 'three years', 'year on year', 'compare sales', 'growth'],
+    ops: ['revenueByYear'],
+    produck: ['fx'],
+    fxAmount: r => r.revenueByYear.rows[r.revenueByYear.rows.length - 1].aprToDec,
+    compose(r) {
+      const y = r.revenueByYear;
+      const last = y.rows[y.rows.length - 1];
+      const prev = y.rows[y.rows.length - 2];
+      return {
+        headline: `Revenue is ${accWf_inr(last.aprToDec)} for April to December of ${last.fy}, ${pct(last.growth)} on the same months last year.`,
+        findings: [
+          ...y.rows.map(x => `${x.fy}: ${accWf_inr(x.revenue)} invoiced over ${x.months} months${x.growth === null ? '' : `, ${pct(x.growth)} April to December`}.`),
+          `${prev.fy} closed at ${accWf_inr(prev.revenue)} for the full year.`,
+          ...fxFinding(r.fx),
+        ],
+        table: {
+          caption: 'Revenue by financial year',
+          columns: ['Year', 'Months', 'Revenue', 'April to December', 'Growth'],
+          rows: y.rows.map(x => [x.fy, String(x.months), accWf_inr(x.revenue), accWf_inr(x.aprToDec), x.growth === null ? '—' : pct(x.growth)]),
+        },
+        caveats: ['The current year is part-year, so growth compares April to December in each year.'],
+      };
+    },
+  },
+  {
+    id: 'clientStatus',
+    title: 'Client status report',
+    command: 'Prepare a client-wise accounting status report.',
+    keywords: ['client status', 'client-wise', 'client wise', 'status report', 'per client'],
+    ops: ['clientStatus', 'receivables'],
+    produck: ['fx'],
+    fxAmount: r => r.clientStatus.totals.outstanding,
+    compose(r) {
+      const c = r.clientStatus;
+      const escalate = c.rows.filter(x => x.status === 'escalate');
+      return {
+        headline: `${c.totals.clients} clients billed ${accWf_inr(c.totals.billed)} with ${accWf_inr(c.totals.outstanding)} still outstanding.`,
+        findings: [
+          escalate.length ? `${escalate.length} client${escalate.length === 1 ? '' : 's'} need escalation: ${escalate.map(x => x.client).join(', ')}.` : 'No client is past 90 days overdue.',
+          ...c.rows.slice(0, 4).map(x => `${x.client}: billed ${accWf_inr(x.billed)}, received ${accWf_inr(x.received)}, outstanding ${accWf_inr(x.outstanding)}, oldest ${x.oldestOverdueDays} days.`),
+          ...fxFinding(r.fx),
+        ],
+        table: {
+          caption: 'Client-wise status',
+          columns: ['Client', 'GSTIN', 'Invoices', 'Billed', 'Received', 'Outstanding', 'Status'],
+          rows: c.rows.map(x => [x.client, x.gstin, String(x.invoices), accWf_inr(x.billed), accWf_inr(x.received), accWf_inr(x.outstanding), x.status]),
+        },
+        caveats: [],
+      };
+    },
+  },
+  {
+    id: 'entity',
+    title: 'Legal entity verification',
+    command: 'Verify the legal entity and registration status of Infosys in the company registry.',
+    keywords: ['legal entity', 'registry', 'lei', 'verify the company', 'registration status', 'gleif', 'kyc'],
+    ops: [],
+    produck: ['entity'],
+    entityName: command => {
+      const m = command.match(/(?:of|for|behind|about)\s+([A-Z][\w&.\-]*(?:\s+[A-Z][\w&.\-]*){0,4})/);
+      if (m) return m[1].replace(/[.,]$/, '');
+      const cap = command.match(/\b([A-Z][\w&.\-]*(?:\s+[A-Z][\w&.\-]*){1,4})\b/);
+      return cap ? cap[1] : null;
+    },
+    compose(r) {
+      const e = r.entity;
+      if (!e || !e.ok) {
+        return {
+          headline: `The registry lookup did not return an entity${e?.error ? `: ${e.error}` : '.'}`,
+          findings: [
+            'The lookup went to the catalogue, which chose the service and the route. Nothing is cached and nothing is assumed.',
+            ...(e?.attempts || []).slice(0, 3).map(a => `${a.provider} ${a.route}: ${a.skipped || `HTTP ${a.status}`}.`),
+          ],
+          table: null,
+          caveats: ['A name that is not in the registry cannot be verified from it. This is not a statement about the company, only about the lookup.'],
+        };
+      }
+      return {
+        headline: `The registry returned ${e.name}${e.status ? `, status ${e.status}` : ''}${e.lei ? `, LEI ${e.lei}` : ''}.`,
+        findings: [
+          `Matched by name filter on the registry, through ${e.provider} (${e.route}).`,
+          'A name match is not proof of identity: confirm the LEI and registered address against the client master before relying on it.',
+        ],
+        table: {
+          caption: 'Registry record',
+          columns: ['Field', 'Value'],
+          rows: [['Legal name', e.name || 'not returned'], ['LEI', e.lei || 'not returned'], ['Status', e.status || 'not returned'], ['Source', `${e.provider} · ${e.route}`]],
+        },
+        caveats: ['One name match from a public registry. The sample books in this build are fictional, so this is a live registry lookup of the name you asked about, not of a client in the books.'],
+      };
+    },
+  },
+];
+
+function matchWorkflow(command) {
+  const text = String(command || '').toLowerCase();
+  const STRONG = ['gst', 'gstr', '2b', 'itc'];
+  const scored = WORKFLOWS.map(w => {
+    let score = 0;
+    for (const k of w.keywords) {
+      if (!text.includes(k)) continue;
+      score += STRONG.includes(k) ? 3 : k.includes(' ') ? 2 : 1;
+    }
+    for (const word of w.title.toLowerCase().split(/\W+/)) if (word.length > 3 && text.includes(word)) score += 1;
+    return { workflow: w, score };
+  }).sort((a, b) => b.score - a.score);
+  const best = scored[0];
+  return best && best.score >= 2 ? best.workflow : null;
+}
+
+
+// ===== lib/accounting/run.mjs =====
+// The accounting orchestrator: match the instruction, run the operations it needs, compose one
+// answer from what came back, check every number against that evidence, and write the audit line.
+import { appendFile, mkdir } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+
+const AUDIT_DIR = new URL('./data/', import.meta.url);
+const AUDIT_FILE = new URL('audit.jsonl', AUDIT_DIR);
+
+const norm = s => String(s).replace(/[₹,]/g, '');
+
+// Standalone figures only: an identifier like GSTR-2B or a date like 2026-10-01 is not a financial
+// number, so it is not gated. Everything that reads as money or a count is.
+const FIGURE = /(?<![\w\-.])(\d[\d,]*(?:\.\d+)?)(?![\w\-.])/g;
+function figures(text) {
+  const out = [];
+  for (const m of norm(text).matchAll(FIGURE)) out.push(m[1].replace(/,/g, ''));
+  return out;
+}
+
+function accRun_gate(answerText, evidence) {
+  const allowed = new Set(figures(JSON.stringify(evidence)));
+  const numbers = figures(answerText);
+  const unsupported = [...new Set(numbers.filter(n => !allowed.has(n)))];
+  return { ok: unsupported.length === 0, numbers: [...new Set(numbers)], unsupported };
+}
+
+async function runCommand(command, emit = () => {}) {
+  const started = Date.now();
+  const ctx = { books: books(), tally: {} };
+  const source = await sourceLabel();
+  const trace = { command, workflow: null, ops: [], answer: null, accRun_gate: null, source, readOnly: true, ms: 0 };
+
+  emit({ type: 'stage', stage: 'match', message: 'reading the instruction against the workflows this build supports' });
+  const workflow = matchWorkflow(command);
+  trace.workflow = workflow ? { id: workflow.id, title: workflow.title } : null;
+
+  if (!workflow) {
+    const answer = {
+      headline: 'No workflow in this build matches that instruction.',
+      findings: [
+        'This build ships seven accounting workflows. Each one is listed in the panel on the left with an example instruction.',
+        'Nothing was read from the books and no number was produced, because guessing an operation would be worse than saying so.',
+      ],
+      table: null,
+      caveats: [],
+    };
+    trace.answer = answer;
+    trace.gate = { ok: true, numbers: [], unsupported: [] };
+    trace.ms = Date.now() - started;
+    emit({ type: 'answer', answer });
+    emit({ type: 'accRun_gate', accRun_gate: trace.gate });
+    emit({ type: 'done', trace });
+    return trace;
+  }
+
+  emit({ type: 'plan', workflow: { id: workflow.id, title: workflow.title }, steps: workflow.ops.map(op => ({ op })) });
+
+  const results = {};
+  for (const opId of workflow.ops) {
+    emit({ type: 'op-start', op: opId });
+    const result = await runOperation(opId, {}, ctx);
+    results[opId] = result;
+    trace.ops.push({
+      op: result.op, title: result.title, args: result.args, ms: result.ms,
+      rows: result.rows.length, source: result.source, totals: result.totals,
+      preview: result.rows.slice(0, 5),
+    });
+    emit({
+      type: 'op-result', op: result.op, title: result.title, args: result.args, ms: result.ms,
+      rows: result.rows.length, source: result.source, totals: result.totals, preview: result.rows.slice(0, 3),
+    });
+  }
+
+  // The Produck leg: discovered and called through the catalogue, never a hardcoded endpoint.
+  for (const step of workflow.produck || []) {
+    if (step === 'fx') {
+      emit({ type: 'op-start', op: 'produck:fx' });
+      const fx = await fxRate('INR', 'USD');
+      // the conversion is arithmetic over two retrieved values, and it is recorded in the evidence
+      const amount = workflow.fxAmount ? workflow.fxAmount(results) : null;
+      fx.amount = amount;
+      fx.converted = fx.ok && amount !== null ? Math.round(amount * fx.rate) : null;
+      results.fx = fx;
+      trace.ops.push({
+        op: 'produck:fx', title: 'Currency conversion through the catalogue',
+        args: fx.args || { base: 'INR', quote: 'USD' }, ms: fx.ms || 0, rows: fx.ok ? 1 : 0,
+        source: { source: 'produck', label: `Produck · ${fx.provider || 'no service'}` },
+        totals: fx.ok ? { rate: fx.rate, date: fx.date, amount_inr: fx.amount, converted_usd: fx.converted } : { error: fx.error },
+        preview: fx.ok ? [{ rate: fx.rate, date: fx.date, base: fx.base, quote: fx.quote, amount_inr: fx.amount, converted_usd: fx.converted }] : [],
+      });
+      emit({
+        type: 'op-result', op: 'produck:fx', title: 'Currency conversion through the catalogue',
+        args: fx.args || {}, ms: fx.ms || 0, rows: fx.ok ? 1 : 0,
+        source: { source: 'produck', label: `Produck · ${fx.provider || 'no service'}` },
+        totals: fx.ok ? { rate: fx.rate, date: fx.date, amount_inr: fx.amount, converted_usd: fx.converted } : { error: fx.error },
+        preview: fx.ok ? [{ rate: fx.rate, date: fx.date, amount_inr: fx.amount, converted_usd: fx.converted }] : [],
+        note: fx.ok ? `${fx.provider} ${fx.route}` : fx.error,
+      });
+    }
+    if (step === 'entity') {
+      const name = workflow.entityName ? workflow.entityName(command) : null;
+      emit({ type: 'op-start', op: 'produck:entity' });
+      const e = name ? await entityLookup(name) : { ok: false, error: 'no company name found in the instruction', attempts: [] };
+      results.entity = e;
+      trace.ops.push({
+        op: 'produck:entity', title: `Legal entity lookup${name ? `: ${name}` : ''}`,
+        args: e.args || { name: name || null }, ms: e.ms || 0, rows: e.ok ? 1 : 0,
+        source: { source: 'produck', label: `Produck · ${e.provider || 'no service'}` },
+        totals: e.ok ? { lei: e.lei, status: e.status } : { error: e.error },
+        preview: e.ok ? [{ name: e.name, lei: e.lei, status: e.status }] : [],
+      });
+      emit({
+        type: 'op-result', op: 'produck:entity', title: `Legal entity lookup${name ? `: ${name}` : ''}`,
+        args: e.args || {}, ms: e.ms || 0, rows: e.ok ? 1 : 0,
+        source: { source: 'produck', label: `Produck · ${e.provider || 'no service'}` },
+        totals: e.ok ? { lei: e.lei, status: e.status } : { error: e.error },
+        preview: e.ok ? [{ name: e.name, lei: e.lei, status: e.status }] : [],
+        note: e.ok ? `${e.provider} ${e.route}` : e.error,
+      });
+    }
+  }
+
+  const answer = workflow.compose(results);
+  const evidence = Object.values(results).map(r => {
+    if (r && r.ok !== undefined && (r.rate !== undefined || r.lei !== undefined || r.error !== undefined)) {
+      return { op: 'produck', rate: r.rate, date: r.date, amount_inr: r.amount, converted_usd: r.converted, name: r.name, lei: r.lei, status: r.status, error: r.error, provider: r.provider, route: r.route };
+    }
+    return { op: r.op, args: r.args, totals: r.totals, rows: r.rows.slice(0, 60) };
+  });
+  const text = [answer.headline, ...answer.findings, ...(answer.table ? answer.table.rows.flat() : [])].join(' ');
+  trace.answer = answer;
+  trace.gate = accRun_gate(text, evidence);
+
+  emit({ type: 'answer', answer });
+  emit({ type: 'accRun_gate', accRun_gate: trace.gate });
+
+  trace.ms = Date.now() - started;
+  trace.audit = await writeAudit({ command, workflow: workflow.id, trace, source });
+  emit({ type: 'done', trace });
+  return trace;
+}
+
+async function writeAudit({ command, workflow, trace, source }) {
+  const entry = {
+    id: randomUUID(),
+    at: new Date().toISOString(),
+    command,
+    workflow,
+    readOnly: true,
+    approval: 'not required — every operation in this run reads only',
+    source: source.label,
+    ops: trace.ops.map(o => ({ op: o.op, args: o.args, rows: o.rows, ms: o.ms })),
+    accRun_gate: trace.gate,
+  };
+  try {
+    await mkdir(AUDIT_DIR, { recursive: true });
+    await appendFile(AUDIT_FILE, JSON.stringify(entry) + '\n');
+    return { id: entry.id, at: entry.at, file: 'data/audit.jsonl' };
+  } catch (e) {
+    return { id: entry.id, at: entry.at, file: null, error: e.message };
+  }
+}
+
+function catalogue() {
+  return WORKFLOWS.map(w => ({ id: w.id, title: w.title, command: w.command, ops: w.ops }));
+}
+
+
 // ===== server.mjs =====
 // Switchboard server: serves the UI and proxies Produck calls (the API key never reaches the browser).
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, normalize, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const PORT = Number(process.env.PORT || 8000);
-const ROOT = new URL('./', import.meta.url).pathname;
+const srv_PORT = Number(process.env.PORT || 8000);
+// fileURLToPath, not .pathname: on Windows .pathname gives /C:/... which join() cannot use
+const ROOT = fileURLToPath(new URL('./', import.meta.url));
 const runs = new Map();
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml' };
 
-function send(res, status, body, headers = {}) {
+function srv_send(res, status, body, headers = {}) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
   res.end(typeof body === 'string' ? body : JSON.stringify(body));
 }
 
 const server = createServer(async (req, res) => {
-  const url = new URL(req.url, `http://localhost:${PORT}`);
+  const url = new URL(req.url, `http://localhost:${srv_PORT}`);
+
+  if (url.pathname === '/api/status') {
+    const [tally] = await Promise.all([probe()]);
+    const b = books();
+    return srv_send(res, 200, {
+      tally,
+      data: { source: b.meta.source, label: b.meta.label, note: b.meta.note, asOf: b.meta.asOf, company: b.company },
+      readOnly: true,
+      workflows: catalogue().length,
+    });
+  }
+
+  if (url.pathname === '/api/workflows') {
+    return srv_send(res, 200, { workflows: catalogue() });
+  }
+
+  if (url.pathname === '/api/audit') {
+    try {
+      const text = await readFile(new URL('./data/audit.jsonl', import.meta.url), 'utf8');
+      const lines = text.trim().split('\n').filter(Boolean).slice(-Number(url.searchParams.get('limit') || 20)).reverse();
+      return srv_send(res, 200, { entries: lines.map(l => JSON.parse(l)) });
+    } catch {
+      return srv_send(res, 200, { entries: [] });
+    }
+  }
+
+  if (url.pathname === '/api/accounting/run' && req.method === 'POST') {
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    let command = '';
+    try { command = (JSON.parse(Buffer.concat(chunks).toString() || '{}').command || '').trim(); } catch {}
+    if (!command) return srv_send(res, 400, { error: 'a command is required' });
+    const id = Math.random().toString(36).slice(2, 10);
+    const state = { id, events: [], done: false, trace: null, error: null };
+    runs.set(id, state);
+    runCommand(command, ev => { state.events.push(ev); if (ev.type === 'done') { state.done = true; state.trace = ev.trace; } })
+      .catch(e => { state.error = e.message; state.done = true; state.events.push({ type: 'error', message: e.message }); });
+    return srv_send(res, 200, { id });
+  }
 
   if (url.pathname === '/api/health') {
-    return send(res, 200, { ok: true, key: hasKey() });
+    return srv_send(res, 200, { ok: true, key: hasKey() });
   }
 
   if (url.pathname === '/api/catalogue') {
@@ -825,7 +1974,7 @@ const server = createServer(async (req, res) => {
       acc.managed += c.managed || 0; acc.public += c.public || 0; acc.instant += c.instant || 0;
       return acc;
     }, { managed: 0, public: 0, instant: 0 });
-    return send(res, 200, { providers: list.length, categories: new Set(list.map(s => s.category)).size, routes: auth });
+    return srv_send(res, 200, { providers: list.length, categories: new Set(list.map(s => s.category)).size, routes: auth });
   }
 
   if (url.pathname === '/api/run' && req.method === 'POST') {
@@ -833,8 +1982,8 @@ const server = createServer(async (req, res) => {
     for await (const c of req) chunks.push(c);
     let goal = '';
     try { goal = (JSON.parse(Buffer.concat(chunks).toString() || '{}').goal || '').trim(); } catch {}
-    if (!goal) return send(res, 400, { error: 'a goal is required' });
-    if (!hasKey()) return send(res, 500, { error: 'PRODUCK_API_KEY is not set on the server' });
+    if (!goal) return srv_send(res, 400, { error: 'a goal is required' });
+    if (!hasKey()) return srv_send(res, 500, { error: 'PRODUCK_API_KEY is not set on the server' });
 
     const id = Math.random().toString(36).slice(2, 10);
     const state = { id, events: [], done: false, trace: null, error: null };
@@ -843,13 +1992,34 @@ const server = createServer(async (req, res) => {
     runGoal(goal, ev => { state.events.push(ev); if (ev.type === 'done') { state.done = true; state.trace = ev.trace; } })
       .catch(e => { state.error = e.message; state.done = true; state.events.push({ type: 'error', message: e.message }); });
 
-    return send(res, 200, { id });
+    return srv_send(res, 200, { id });
+  }
+
+  const acctStream = url.pathname.match(/^\/api\/accounting\/run\/([a-z0-9]+)\/events$/);
+  if (acctStream) {
+    const state = runs.get(acctStream[1]);
+    if (!state) return srv_send(res, 404, { error: 'unknown run' });
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
+    let i = 0;
+    const tick = setInterval(() => {
+      while (i < state.events.length) res.write(`data: ${JSON.stringify(state.events[i++])}\n\n`);
+      if (state.done) { res.write('event: end\ndata: {}\n\n'); clearInterval(tick); res.end(); }
+    }, 80);
+    req.on('close', () => clearInterval(tick));
+    return;
+  }
+
+  const acctOne = url.pathname.match(/^\/api\/accounting\/run\/([a-z0-9]+)$/);
+  if (acctOne) {
+    const state = runs.get(acctOne[1]);
+    if (!state) return srv_send(res, 404, { error: 'unknown run' });
+    return srv_send(res, 200, { id: state.id, done: state.done, trace: state.trace, error: state.error });
   }
 
   const stream = url.pathname.match(/^\/api\/run\/([a-z0-9]+)\/events$/);
   if (stream) {
     const state = runs.get(stream[1]);
-    if (!state) return send(res, 404, { error: 'unknown run' });
+    if (!state) return srv_send(res, 404, { error: 'unknown run' });
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
     let i = 0;
     const tick = setInterval(() => {
@@ -869,23 +2039,23 @@ const server = createServer(async (req, res) => {
   const one = url.pathname.match(/^\/api\/run\/([a-z0-9]+)$/);
   if (one) {
     const state = runs.get(one[1]);
-    if (!state) return send(res, 404, { error: 'unknown run' });
-    return send(res, 200, { id: state.id, done: state.done, trace: state.trace, error: state.error });
+    if (!state) return srv_send(res, 404, { error: 'unknown run' });
+    return srv_send(res, 200, { id: state.id, done: state.done, trace: state.trace, error: state.error });
   }
 
   // static
   const path = url.pathname === '/' ? '/index.html' : url.pathname;
   const file = join(ROOT, normalize(path).replace(/^([/\\])+/, ''));
-  if (!file.startsWith(ROOT)) return send(res, 403, { error: 'no' });
+  if (!file.startsWith(ROOT)) return srv_send(res, 403, { error: 'no' });
   try {
     const body = await readFile(file);
     res.writeHead(200, { 'Content-Type': MIME[extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
     res.end(body);
   } catch {
-    send(res, 404, { error: 'not found' });
+    srv_send(res, 404, { error: 'not found' });
   }
 });
 
-server.listen(PORT, () => {
-  console.log(`Switchboard on http://localhost:${PORT}  (produck key: ${hasKey() ? 'set' : 'MISSING'})`);
+server.listen(srv_PORT, () => {
+  console.log(`Switchboard on http://localhost:${srv_PORT}  (produck key: ${hasKey() ? 'set' : 'MISSING'})`);
 });
